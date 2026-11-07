@@ -1,0 +1,306 @@
+{
+  "schema_version": "1.0",
+  "slug": "numerical-methods",
+  "title": "数值计算方法",
+  "summary": "围绕数值计算方法建设的交互式课程，包含理论课与 MATLAB 上机课。",
+  "description": "围绕郑成德《数值计算方法（第二版）》组织教学，通过原生 HTML、数学公式、Canvas 动画、完整例题和 MATLAB 程序理解误差、收敛与稳定性。教材章节、理论课时和上机课时分别组织并建立关联。",
+  "language": "zh-CN",
+  "tags": [
+    "数值计算",
+    "MATLAB",
+    "科学计算"
+  ],
+  "level": "intermediate",
+  "entry": "web/index.html",
+  "images": [
+    {
+      "id": "course-cover",
+      "role": "cover",
+      "path": "assets/images/plot_surf.png",
+      "alt": "MATLAB 三维曲面示例"
+    }
+  ],
+  "creators": [
+    {
+      "id": "liuchen-nbu",
+      "name": "刘琛",
+      "roles": [
+        "author",
+        "instructor"
+      ],
+      "organization": "宁波大学",
+      "team": "流体力学团队"
+    }
+  ],
+  "groups": [
+    {
+      "id": "theory",
+      "title": "理论课",
+      "summary": "理解数值方法的条件、误差与收敛性。"
+    },
+    {
+      "id": "lab",
+      "title": "MATLAB 上机课",
+      "summary": "以程序、完整中间结果和练习复现数值计算过程。"
+    }
+  ],
+  "chapters": [
+    {
+      "id": "ch01",
+      "title": "基本概念与数学软件 MATLAB 简介"
+    },
+    {
+      "id": "ch02",
+      "title": "非线性方程求解"
+    },
+    {
+      "id": "ch03",
+      "title": "解线性方程组的直接方法"
+    },
+    {
+      "id": "ch04",
+      "title": "解线性方程组的迭代法"
+    },
+    {
+      "id": "ch05",
+      "title": "插值与拟合"
+    },
+    {
+      "id": "ch06",
+      "title": "函数逼近与计算"
+    },
+    {
+      "id": "ch07",
+      "title": "数值积分与微分"
+    },
+    {
+      "id": "ch08",
+      "title": "常微分方程数值解法"
+    },
+    {
+      "id": "ch09",
+      "title": "矩阵特征值与特征向量的计算"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "t01",
+      "title": "课程绪论与误差分析",
+      "summary": "科学计算、误差传播、稳定计算与 MATLAB 简介。",
+      "group_id": "theory",
+      "kind": "theory",
+      "chapter_ids": [
+        "ch01"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/theory/T01-introduction-error-analysis/web/index.html",
+      "keywords": [
+        "误差",
+        "稳定性"
+      ]
+    },
+    {
+      "id": "t02",
+      "title": "二分法与不动点迭代",
+      "summary": "根的隔离、二分法、压缩映射与 Aitken 加速。",
+      "group_id": "theory",
+      "kind": "theory",
+      "chapter_ids": [
+        "ch02"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/theory/T02-bisection-fixed-point/web/index.html",
+      "keywords": [
+        "二分法",
+        "不动点迭代"
+      ]
+    },
+    {
+      "id": "t03",
+      "title": "Newton 法、弦截法与非线性方程组",
+      "summary": "平方收敛、重根修正、弦截法与非线性方程组。",
+      "group_id": "theory",
+      "kind": "theory",
+      "chapter_ids": [
+        "ch02"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/theory/T03-newton-secant/web/index.html",
+      "keywords": [
+        "Newton 法",
+        "弦截法"
+      ]
+    },
+    {
+      "id": "t04",
+      "title": "高斯消元法",
+      "summary": "三角求解、顺序消元、完整矩阵历史与计算量。",
+      "group_id": "theory",
+      "kind": "theory",
+      "chapter_ids": [
+        "ch03"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/theory/T04-gaussian-elimination/web/index.html",
+      "keywords": [
+        "高斯消元",
+        "三角求解"
+      ]
+    },
+    {
+      "id": "t05",
+      "title": "列主元与矩阵分解",
+      "summary": "列主元、Doolittle、追赶法及 Cholesky / LDLᵀ 分解。",
+      "group_id": "theory",
+      "kind": "theory",
+      "chapter_ids": [
+        "ch03"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/theory/T05-pivoting-factorizations/web/index.html",
+      "keywords": [
+        "列主元",
+        "矩阵分解"
+      ]
+    },
+    {
+      "id": "t06",
+      "title": "范数、条件数与误差分析",
+      "summary": "向量与矩阵范数、扰动误差界和病态问题。",
+      "group_id": "theory",
+      "kind": "theory",
+      "chapter_ids": [
+        "ch03"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/theory/T06-norms-conditioning/web/index.html",
+      "keywords": [
+        "范数",
+        "条件数"
+      ]
+    },
+    {
+      "id": "l01",
+      "title": "MATLAB 基础操作与绘图",
+      "summary": "矩阵运算、脚本与函数、向量化计算和绘图练习。",
+      "group_id": "lab",
+      "kind": "lab",
+      "chapter_ids": [
+        "ch01"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/lab/01-matlab-basics/web/index.html",
+      "keywords": [
+        "MATLAB",
+        "绘图"
+      ]
+    },
+    {
+      "id": "l02",
+      "title": "非线性方程求根项目",
+      "summary": "扫描隔离、求根函数、误差记录和收敛速度对比。",
+      "group_id": "lab",
+      "kind": "lab",
+      "chapter_ids": [
+        "ch02"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/lab/02-nonlinear-equations/web/index.html",
+      "keywords": [
+        "求根",
+        "收敛"
+      ]
+    },
+    {
+      "id": "l03",
+      "title": "高斯消元法与 LU 分解法",
+      "summary": "部分选主元、PA=LU、多右端项求解及插值系数。",
+      "group_id": "lab",
+      "kind": "lab",
+      "chapter_ids": [
+        "ch03",
+        "ch05"
+      ],
+      "creator_ids": [
+        "liuchen-nbu"
+      ],
+      "status": "published",
+      "entry": "lessons/lab/03-linear-systems/web/index.html",
+      "keywords": [
+        "LU 分解",
+        "插值"
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "id": "l01-signal-report",
+      "title": "MATLAB 信号分析示例",
+      "kind": "code",
+      "path": "lessons/lab/01-matlab-basics/matlab/signal_report.m",
+      "lesson_ids": [
+        "l01"
+      ]
+    },
+    {
+      "id": "l02-run-all",
+      "title": "非线性方程求根运行入口",
+      "kind": "code",
+      "path": "lessons/lab/02-nonlinear-equations/matlab/run_all.m",
+      "lesson_ids": [
+        "l02"
+      ]
+    },
+    {
+      "id": "l03-run-all",
+      "title": "线性方程组运行入口",
+      "kind": "code",
+      "path": "lessons/lab/03-linear-systems/matlab/run_all.m",
+      "lesson_ids": [
+        "l03"
+      ]
+    }
+  ],
+  "publish": {
+    "include": [
+      "web/",
+      "assets/",
+      "lessons/theory/T01-introduction-error-analysis/web/",
+      "lessons/theory/T02-bisection-fixed-point/web/",
+      "lessons/theory/T03-newton-secant/web/",
+      "lessons/theory/T04-gaussian-elimination/web/",
+      "lessons/theory/T05-pivoting-factorizations/web/",
+      "lessons/theory/T06-norms-conditioning/web/",
+      "lessons/lab/01-matlab-basics/web/",
+      "lessons/lab/01-matlab-basics/matlab/",
+      "lessons/lab/02-nonlinear-equations/web/",
+      "lessons/lab/02-nonlinear-equations/matlab/",
+      "lessons/lab/03-linear-systems/web/",
+      "lessons/lab/03-linear-systems/matlab/"
+    ]
+  }
+}
