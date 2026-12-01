@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lesson_activity import activity_markup
 from lesson_view import viewer
-from course_math import append_equation, display, mixed_block, pieces, plain_label, prepare
+from course_math import display, mixed_block, pieces, plain_label, prepare
 from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import XyChartData
@@ -94,17 +94,23 @@ def chart(slide, data):
     ).chart
     obj.has_legend = False
     obj.has_title = False
-    for axis, label in [(obj.category_axis, data["x"]), (obj.value_axis, data["y"])]:
-        axis.has_title = True
-        paragraph = axis.axis_title.text_frame.paragraphs[0]
-        paragraph.clear()
-        paragraph.font.size = Pt(12)
-        for is_math, segment in pieces(label):
-            if is_math:
-                append_equation(paragraph, segment, 12, INK)
-            else:
-                paragraph.add_run().text = segment
+    math_labels = []
+    for axis, label, direction in [
+        (obj.category_axis, data["x"], "横轴"),
+        (obj.value_axis, data["y"], "纵轴"),
+    ]:
+        # Chart title runs lose native Office equations in common readers.
+        # Give mathematical axis labels their own editable line below the plot.
+        if any(is_math for is_math, _ in pieces(label)):
+            axis.has_title = False
+            math_labels.append(f"{direction}　{label}")
+        else:
+            axis.has_title = True
+            axis.axis_title.text_frame.text = label
+            axis.axis_title.text_frame.paragraphs[0].font.size = Pt(12)
         axis.tick_labels.font.size = Pt(10)
+    if math_labels:
+        text_block(slide, 7.94, 5.58, 4.73, 0.72, math_labels, 14, INK)
     line = obj.series[0]
     line.format.line.color.rgb = color(GREEN)
     line.format.line.width = Pt(2)
