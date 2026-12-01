@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lesson_activity import activity_markup
 from lesson_view import viewer
-from course_math import display, prepare, mixed_block
+from course_math import append_equation, display, mixed_block, pieces, plain_label, prepare
 from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import XyChartData
@@ -81,7 +81,7 @@ def text_block(slide, x, y, w, h, paragraphs, size, shade=INK, bold=False, link=
 
 def chart(slide, data):
     xy = XyChartData()
-    series = xy.add_series(data["y"])
+    series = xy.add_series(plain_label(data["y"]))
     for x, y in data["points"]:
         series.add_data_point(x, y)
     obj = slide.shapes.add_chart(
@@ -96,8 +96,14 @@ def chart(slide, data):
     obj.has_title = False
     for axis, label in [(obj.category_axis, data["x"]), (obj.value_axis, data["y"])]:
         axis.has_title = True
-        axis.axis_title.text_frame.text = label
-        axis.axis_title.text_frame.paragraphs[0].font.size = Pt(12)
+        paragraph = axis.axis_title.text_frame.paragraphs[0]
+        paragraph.clear()
+        paragraph.font.size = Pt(12)
+        for is_math, segment in pieces(label):
+            if is_math:
+                append_equation(paragraph, segment, 12, INK)
+            else:
+                paragraph.add_run().text = segment
         axis.tick_labels.font.size = Pt(10)
     line = obj.series[0]
     line.format.line.color.rgb = color(GREEN)
@@ -142,10 +148,9 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
     for number, page in enumerate(pages, 1):
         lines = list(page["body"])
         for step in page.get("steps", []):
-            lines.append(
-                f"{step['label']}　{step['text']} "
-                + (display(step["equation"]) if step.get("equation") else "")
-            )
+            lines.append(f"{step['label']}　{step['text']}")
+            if step.get("equation"):
+                lines.append(display(step["equation"]))
         if page.get("role") == "question":
             check = content["checkpoint"]
             lines.append("课堂作答　" + check["prompt"] + "（" + check["unit"] + "）")
@@ -233,6 +238,22 @@ def build(root):
     lessons = [item for item in course["lessons"] if item["status"] == "published"]
     if set(source["lessons"]) != {item["id"] for item in lessons}:
         raise ValueError("slides.json must match published lesson IDs")
+    # An existing course may predate textbook maps. Check every supplied map
+    # before writing the first generated file so a bad title cannot misdirect a link.
+    page_numbers = {}
+    for lesson_id, content in source["lessons"].items():
+        titles = [page["title"] for page in content["slides"]]
+        numbers = {title: index for index, title in enumerate(titles, 2)}
+        page_numbers[lesson_id] = numbers
+        if "coverage" in content:
+            mapped = {
+                title for group in content["coverage"] for title in group["titles"]
+            }
+            if len(numbers) != len(titles) or mapped != set(titles):
+                raise ValueError(
+                    f"{lesson_id}: textbook map needs unique slide titles covering all pages. "
+                    f"Missing: {sorted(set(titles) - mapped)}. Unknown: {sorted(mapped - set(titles))}."
+                )
     shared = root / "web/presentation"
     shared.mkdir(parents=True, exist_ok=True)
     prepare(source, course)
@@ -353,9 +374,7 @@ def build(root):
         topics = []
         content = source["lessons"][lesson["id"]]
         for group in content.get("coverage", []):
-            slide_numbers = {
-                page["title"]: i for i, page in enumerate(content["slides"], 2)
-            }
+            slide_numbers = page_numbers[lesson["id"]]
             anchors = "、".join(
                 f'<a href="{target}#{slide_numbers[t]}">{escape(t)}</a>'
                 for t in group["titles"]

@@ -32,6 +32,42 @@ def formulas(obj, field=None):
             yield from INLINE.findall(obj)
 
 
+def group_nary_operands(math):
+    """Supply the operand mrow that Office's XSLT expects after a bounded operator."""
+    ns = "{http://www.w3.org/1998/Math/MathML}"
+    scripts = {ns + name for name in ("msub", "msup", "msubsup", "munder", "mover", "munderover")}
+    operators = {"∑", "∏", "∐", "∫", "∬", "∭", "∮", "∯", "∰", "⋃", "⋂", "⋀", "⋁"}
+    closing = {"(": ")", "[": "]", "{": "}", "⟨": "⟩", "⌊": "⌋", "⌈": "⌉"}
+    for node in reversed(list(math.iter())):
+        if node.tag not in scripts or node[0].tag != ns + "mo" or node[0].text not in operators:
+            continue
+        if node.getparent().tag not in {ns + "mrow", ns + "mstyle"}:
+            continue
+        stop_at, term = [], []
+        for sibling in node.itersiblings():
+            # A closing parenthesis may carry an exponent, as in (x-y)^2.
+            base = sibling[0] if sibling.tag in scripts else sibling
+            token = base.text if base.tag in {ns + "mo", ns + "mi"} else None
+            if stop_at and token == stop_at[-1]:
+                stop_at.pop()
+            elif token in closing:
+                stop_at.append(closing[token])
+            elif token in {"|", "∣", "‖"}:
+                stop_at.append(token)
+            elif not stop_at and token:
+                if token in closing.values() or token in "=<>≤≥≠≈≃∼≡≅∝≔→⇒⇔,;:":
+                    break
+                if term and token in {"+", "−", "±", "∓"}:
+                    break
+            term.append(sibling)
+        if term:
+            operand = ET.Element(ns + "mrow")
+            node.addnext(operand)
+            operand.extend(term)
+
+
+
+
 def prepare(*sources):
     values = sorted(
         {formula for src in sources for formula in formulas(src)} - OFFICE_MATH.keys()
@@ -68,6 +104,7 @@ process.stdout.write(JSON.stringify(result));
     transform = ET.XSLT(ET.parse(str(xsl)))
     for tex, markup in zip(values, json.loads(run.stdout), strict=True):
         math = ET.fromstring(markup.encode())[0]
+        group_nary_operands(math)
         OFFICE_MATH[tex] = transform(math).getroot()
 
 

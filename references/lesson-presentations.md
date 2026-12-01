@@ -49,6 +49,8 @@
 
 生成 HTML 会把公式交给随课分发的 KaTeX，输出视觉排版及可访问的 MathML，并使用课程包内的字体。生成 PPTX 时，作者机由 Node.js 运行同一套 KaTeX，再由 Microsoft Office 的 XSLT 把 MathML 转为可用 PowerPoint 公式编辑器修改的 Office Math（OMML）。Playwright 调用 Chrome 按实际字体度量混排几何。
 
+同一物理量在独立公式、题干、滑块读数与解析中沿用同一种写法。例如水深写作 `h`，小时的单位写作 `\mathrm{h}`。指数、根式和积分上下限要和底数或运算符写在同一段 TeX 内。分步推导在下载版中为每步说明和独立公式分别留行。实际放映含分式、积分及求和的页，检查积分号后面的被积函数、分数线、上下限和单位都能辨认。
+
 准备可运行 `node` 的 Node.js，以及 Python 包 `python-pptx`、`Pillow`、`lxml`、`playwright`。Chrome 默认使用 Playwright 的 `chrome` 通道，可用 `python3 -m playwright install chrome` 安装。作者机已有其他可用通道时，按安装情况设置 `COURSEWARE_CHROME_CHANNEL`。生成器默认读取 macOS Word 中的 `/Applications/Microsoft Word.app/Contents/Resources/mathml2omml.xsl`。其他安装位置通过 `COURSEWARE_MML2OMML` 指定实际的 Office `MML2OMML.XSL` 路径。浏览课程只需生成的静态文件。在技能目录运行生成器。
 
 ```sh

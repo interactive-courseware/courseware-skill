@@ -4,7 +4,10 @@
   box.style.width=width+"px";box.style.color=color;box.style.fontWeight=bold?"bold":"normal";
   box.replaceChildren();
   paragraphs.forEach((parts,index)=>{
-    const p=document.createElement("div");p.style.marginBottom=index===paragraphs.length-1?"0":".55em";
+    const p=document.createElement("div");
+    const next=paragraphs[index+1];
+    const beforeEquation=next?.length===1 && next[0][0];
+    p.style.marginBottom=!next?"0":beforeEquation?".12em":".55em";
     for(const [math,text] of parts){
       const span=document.createElement("span");
       if(math){
