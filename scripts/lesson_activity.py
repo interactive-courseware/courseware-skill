@@ -89,4 +89,4 @@ def activity_markup(path: Path) -> tuple[str, str]:
   }).observe(lab);
 })();
 </script>""")
-    return fragments, "\n".join(scripts)
+    return "\n".join(line.rstrip() for line in fragments.splitlines()), "\n".join(scripts)
