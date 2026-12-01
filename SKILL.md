@@ -1,6 +1,6 @@
 ---
 name: courseware-skill
-description: 制作、修改或检查接入 courseware 平台的静态课程，维护课程清单和发布范围，并按教材为真实课时编写讲稿、生成可编辑 PowerPoint 和同版离线翻页课件。
+description: 制作、修改或检查接入 courseware 平台的静态课程，维护课程清单和发布范围，并按教材为真实课时编写讲稿、生成可编辑 PowerPoint 和可直接操作的原生网页课件。
 ---
 
 # Courseware 课程制作规范
@@ -9,7 +9,7 @@ description: 制作、修改或检查接入 courseware 平台的静态课程，�
 
 创建或调整课程目录、清单及发布范围时，读取 [课程仓库标准 v1](references/course-repository-standard.md)。按 [Schema](schemas/course.schema.json) 维护仓库根目录的 `course.json`；迁移现有课程可参考 [数值计算方法清单](examples/numerical-methods.course.json)，其中封面选择和制作人角色需要作者确认，不能把示例署名套用到其他课程。
 
-制作课堂讲授版时，先确定每个已发布课时对应的教材版次和章节目次，再撰写原创逐页讲稿、算例及课堂活动。读取[分讲课件制作与验收](references/lesson-presentations.md)，使用随技能提供的模板和生成器。对已投入使用的课程，先以只读方式核对现有教学组织和入口，只在用户指定的迁移范围内实施更改。
+制作课堂讲授版时，把已核对的教材内容映射到各讲的学习目标、推导和迁移练习。原生网页提供可选择的正文与公式、分步讲解、同页实验和即时自测，从同一讲稿生成可编辑 PPTX。由实际教学内容决定页数，百页长讲用目录定位。读取[分讲课件制作与验收](references/lesson-presentations.md)，使用随技能提供的模板和生成器。对已投入使用的课程，先以只读方式核对现有教学组织和入口，只在用户指定的迁移范围内实施更改。
 
 工作时保持以下约定：
 

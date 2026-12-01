@@ -26,7 +26,7 @@ course-repo/
 
 不要求课程使用 Vue、React 或某种课件 UI；门户技术栈与课程静态实现互不绑定。服务器只发送文件，不执行 `.m`、`.py` 等下载程序。
 
-采用课堂讲授版的课程在作者侧生成可编辑 PowerPoint 和由同一份文件渲染的逐页预览，保留原课时的稳定 ID，用相对链接单独打开实验或作业。在现有 v1 结构中，`lessons[].entry` 指向翻页入口，PPTX 可通过 `resources[]` 的 `document` 类型关联该讲。作者用的教材映射和逐页讲稿存放在课程根目录的 `slides.json`。这套制作格式的详例和产物检查见[分讲课件制作与验收](lesson-presentations.md)。
+采用课堂讲授版的课程在作者侧从同一份讲稿生成可编辑 PowerPoint 和原生 HTML 课件，保留原课时的稳定 ID。正文、公式、图表数据、分步推导、课堂实验、作答与反馈均在本讲页面内可读、可操作。按内容安排页数，长讲提供可跳转的目录。在现有 v1 结构中，`lessons[].entry` 指向翻页入口，PPTX 可通过 `resources[]` 的 `document` 类型关联该讲。作者用的教材映射和逐页讲稿存放在课程根目录的 `slides.json`。这套制作格式的详例和产物检查见[分讲课件制作与验收](lesson-presentations.md)。
 
 ## 2. URL 与路径
 

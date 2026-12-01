@@ -6,15 +6,12 @@ import math
 import os
 import re
 import shutil
-import subprocess
-import tempfile
-import sys
 import unicodedata
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
 
-import pymupdf
+from lesson_activity import activity_markup
+from lesson_view import viewer
 from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import XyChartData
@@ -139,6 +136,12 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
         },
     ]
     for number, page in enumerate(pages, 1):
+        lines = list(page["body"])
+        for step in page.get("steps", []):
+            lines.append(f"{step['label']}　{step['text']} " + step.get("equation", ""))
+        if page.get("role") == "question":
+            check = content["checkpoint"]
+            lines.append("课堂作答　" + check["prompt"] + "（" + check["unit"] + "）")
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         background = slide.background.fill
         background.solid()
@@ -170,7 +173,7 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
             body_h = 3.56 if equation else 4.25
             if page.get("links"):
                 body_h = 3.48
-            text_block(slide, 0.78, 2.24, body_width, body_h, page["body"], 23)
+            text_block(slide, 0.78, 2.24, body_width, body_h, lines, 23)
             if page.get("diagram"):
                 chart(slide, page["diagram"])
             if equation:
@@ -203,86 +206,6 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
     return pages
 
 
-def preview(deck, outdir, temporary, pages):
-    env = os.environ.copy()
-    if sys.platform == "darwin" and not env.get("FONTCONFIG_FILE"):
-        config = temporary / "fonts.conf"
-        config.write_text(
-            "<fontconfig><dir>/Library/Fonts</dir><dir>/System/Library/Fonts</dir>"
-            "<dir>/Applications/LibreOffice.app/Contents/Resources/fonts/truetype</dir>"
-            '<cachedir prefix="xdg">fontconfig</cachedir></fontconfig>'
-        )
-        env["FONTCONFIG_FILE"] = str(config)
-    subprocess.run(
-        [
-            "soffice",
-            "-env:UserInstallation=" + (temporary / "profile").as_uri(),
-            "--headless",
-            "--convert-to",
-            "pdf",
-            "--outdir",
-            str(temporary),
-            str(deck),
-        ],
-        check=True,
-        capture_output=True,
-        timeout=150,
-        env=env,
-    )
-    with pymupdf.open(temporary / (deck.stem + ".pdf")) as pdf:
-        if len(pdf) != len(pages):
-            raise ValueError(f"Unexpected slide count in {deck}")
-        outdir.mkdir(exist_ok=True)
-        for i, page in enumerate(pdf, 1):
-            if not page.get_text().strip():
-                raise ValueError(f"Empty render in {deck} on slide {i}")
-            missing = {
-                chr(c[0])
-                for span in page.get_texttrace()
-                for c in span["chars"]
-                if c[1] == 0 and 0x4E00 <= c[0] <= 0x9FFF
-            }
-            if missing:
-                raise ValueError(
-                    f"Missing Chinese glyphs in {deck}, page {i}: {missing}"
-                )
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False)
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            image.save(outdir / f"{i:02d}.webp", quality=88, method=4)
-        for old in outdir.glob("*.webp"):
-            if old.stem.isdigit() and int(old.stem) > len(pages):
-                old.unlink()
-
-
-def viewer(lesson, pages, shared, course_home, deck, activity):
-    options, figures = [], []
-    for n, p in enumerate(pages, 1):
-        title = escape(p["title"])
-        options.append(f'<option value="{n}">{n}. {title}</option>')
-        paragraphs = [*p["body"], p.get("equation", ""), p.get("notes", "")]
-        words = "".join("<p>" + escape(s) + "</p>" for s in paragraphs if s)
-        if p.get("diagram"):
-            d = p["diagram"]
-            pairs = "、".join(f"({x:g}, {y:g})" for x, y in d["points"])
-            words += f"<p>{escape(d['x'])} / {escape(d['y'])}：{pairs}</p>"
-        for link in p.get("links", []):
-            words += f'<p><a href="{escape(link)}">{escape(urlsplit(link).hostname or link)} 教材来源</a></p>'
-        hidden = " hidden" if n > 1 else ""
-        figures.append(
-            f'<figure{hidden}><img src="slides/{n:02d}.webp" alt="第 {n} 页：{title}" width="1440" height="810" {"loading=lazy" if n > 1 else ""}><template><h2>{title}</h2>{words}</template></figure>'
-        )
-    textbook = escape(pages[-1]["links"][0])
-    activity_link = '<a href="activity.html">随堂练习</a>' if activity else ""
-    return f'''<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(lesson["title"])}</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="{shared}/presentation.css"><script defer src="{shared}/presentation.js"></script></head>
-<body><main><nav aria-label="课件工具"><a href="{course_home}">课程目录</a><div class="tools"><a href="{textbook}">本讲教材</a>{activity_link}<button id="fullscreen">全屏</button><a class="download" href="{deck}" download>下载 PowerPoint</a></div></nav>
-<h1 class="only-reader">{escape(lesson["title"])}</h1><div class="stage">{"".join(figures)}</div>
-<footer><div class="paging"><button id="previous">上一页</button><output aria-live="polite">1 / {len(pages)}</output><button id="next">下一页</button></div>
-<select aria-label="跳到幻灯片">{"".join(options)}</select></footer><details class="transcript"><summary>本页讲义与图表数据</summary><div id="page-text"></div></details>
-<noscript>请启用 JavaScript 翻页，或下载 PowerPoint 离线放映。</noscript></main></body></html>'''
-
-
 def build(root):
     course_path = root / "course.json"
     course = json.loads(course_path.read_text())
@@ -304,13 +227,14 @@ def build(root):
         if (
             not activity.exists()
             and entry.is_file()
+            and 'class="lesson-deck"' not in entry.read_text()
             and 'id="page-text"' not in entry.read_text()
         ):
             shutil.copyfile(entry, activity)
         if activity.exists():
             activity_text = activity.read_text()
             if 'id="presentation-return"' not in activity_text:
-                back = '<p id="presentation-return"><a href="index.html">返回本讲 PowerPoint</a></p>'
+                back = '<p id="presentation-return"><a href="index.html">返回互动课件</a></p>'
                 activity.write_text(
                     re.sub(
                         r"(<main\b[^>]*>)",
@@ -329,26 +253,38 @@ def build(root):
         cover = root / next(i["path"] for i in course["images"] if i["role"] == "cover")
         deck = folder / (lesson["id"] + ".pptx")
         pages = make_deck(deck, course, lesson, content, book, cover, ordinal)
-        with tempfile.TemporaryDirectory() as tmp:
-            preview(deck, folder / "slides", Path(tmp), pages)
+        # Remove only images produced by the previous raster viewer.
+        legacy = folder / "slides"
+        if legacy.is_dir() and all(
+            re.fullmatch(r"[0-9]+\.webp", f.name) for f in legacy.iterdir()
+        ):
+            shutil.rmtree(legacy)
+        legacy_include = str(legacy.relative_to(root)) + "/"
+        if legacy_include in include:
+            include.remove(legacy_include)
+        exercise, scripts = activity_markup(activity)
 
         def relative(path):
             return os.path.relpath(path, folder)
 
         entry.write_text(
             viewer(
+                course,
                 lesson,
                 pages,
+                content,
                 relative(shared),
                 relative(root / course["entry"]),
+                relative(cover),
                 deck.name,
-                activity.is_file(),
+                exercise,
+                scripts,
+                ordinal,
             )
         )
         for rel in (
             str(shared.relative_to(root)) + "/",
             str(deck.relative_to(root)),
-            str((folder / "slides").relative_to(root)) + "/",
             *([str(activity.relative_to(root))] if activity.exists() else []),
         ):
             if not any(
