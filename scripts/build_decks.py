@@ -10,9 +10,18 @@ import unicodedata
 from html import escape
 from pathlib import Path
 
+from lecture_pages import URL, lecture_pages
 from lesson_activity import activity_markup
 from lesson_view import viewer
-from course_math import display, mixed_block, pieces, plain_label, prepare
+from course_math import (
+    MEASURE,
+    display,
+    measurement_page,
+    mixed_block,
+    pieces,
+    plain_label,
+    prepare,
+)
 from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import XyChartData
@@ -24,9 +33,9 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
-INK, GREEN, PAPER, WHITE = "18383C", "0C6A5B", "FAF9F3", "FFFFFF"
+INK, RED, PAPER, WHITE = "172126", "B7433F", "F4F7F7", "FFFFFF"
+MUTED, LINE = "637177", "D7E0E2"
 FONT = "Arial Unicode MS"
-URL = re.compile(r"https://[^\s，。；、）)】<>]+")
 W, H = 13.6, 8.5
 
 
@@ -79,161 +88,401 @@ def text_block(slide, x, y, w, h, paragraphs, size, shade=INK, bold=False, link=
     return shape
 
 
-def chart(slide, data):
+def natural_height(paragraphs, width, size, bold=False):
+    if not paragraphs:
+        return 0
+    spec = {
+        "paragraphs": [list(pieces(t)) for t in paragraphs],
+        "width": width * 96,
+        "height": 2400,
+        "size": size,
+        "color": "#" + INK,
+        "bold": bold,
+    }
+    return measurement_page().evaluate(MEASURE, spec)["used"] / 96
+
+
+def chart(slide, data, x, y, w, h):
     xy = XyChartData()
     series = xy.add_series(plain_label(data["y"]))
-    for x, y in data["points"]:
-        series.add_data_point(x, y)
+    for px, py in data["points"]:
+        series.add_data_point(px, py)
+    # Office chart title runs cannot carry an editable OMML expression. Reserve
+    # an ordinary slide-math textbox below the graph for each such axis.
+    math_labels = [
+        f"{direction}　{data[key]}"
+        for key, direction in (("x", "横轴"), ("y", "纵轴"))
+        if any(is_math for is_math, _ in pieces(data[key]))
+    ]
+    label_h = min(0.75, natural_height(math_labels, w, 12)) if math_labels else 0
     obj = slide.shapes.add_chart(
         XL_CHART_TYPE.XY_SCATTER_LINES,
-        Inches(7.94),
-        Inches(2.16),
-        Inches(4.73),
-        Inches(3.38),
+        Inches(x),
+        Inches(y),
+        Inches(w),
+        Inches(h - label_h),
         xy,
     ).chart
-    obj.has_legend = False
-    obj.has_title = False
-    math_labels = []
-    for axis, label, direction in [
-        (obj.category_axis, data["x"], "横轴"),
-        (obj.value_axis, data["y"], "纵轴"),
-    ]:
-        # Chart title runs lose native Office equations in common readers.
-        # Give mathematical axis labels their own editable line below the plot.
-        if any(is_math for is_math, _ in pieces(label)):
-            axis.has_title = False
-            math_labels.append(f"{direction}　{label}")
-        else:
-            axis.has_title = True
-            axis.axis_title.text_frame.text = label
-            axis.axis_title.text_frame.paragraphs[0].font.size = Pt(12)
+    obj.has_legend = obj.has_title = False
+    chart_style = OxmlElement("c:spPr")
+    chart_style.append(OxmlElement("a:noFill"))
+    obj._chartSpace.insert_element_before(chart_style, "c:txPr", "c:externalData")
+    obj.font.name, obj.font.size, obj.font.color.rgb = FONT, Pt(11), color(MUTED)
+    for axis, label in ((obj.category_axis, data["x"]), (obj.value_axis, data["y"])):
+        axis.has_title = not any(is_math for is_math, _ in pieces(label))
+        axis.format.line.color.rgb = color("B7C4C7")
         axis.tick_labels.font.size = Pt(10)
-    if math_labels:
-        text_block(slide, 7.94, 5.58, 4.73, 0.72, math_labels, 14, INK)
+        if axis.has_title:
+            axis.axis_title.text_frame.text = label
+            axis.axis_title.text_frame.paragraphs[0].font.size = Pt(11)
+    for axis in (obj.category_axis, obj.value_axis):
+        axis.has_major_gridlines = True
+        axis.major_gridlines.format.line.color.rgb = color("DCE4E5")
+        axis.major_gridlines.format.line.width = Pt(0.6)
     line = obj.series[0]
-    line.format.line.color.rgb = color(GREEN)
-    line.format.line.width = Pt(2)
+    line.smooth = False
+    line.format.line.color.rgb = color(RED)
+    line.format.line.width = Pt(2.4)
     line.marker.style = XL_MARKER_STYLE.CIRCLE
     line.marker.size = 4
+    line.marker.format.fill.solid()
+    line.marker.format.fill.fore_color.rgb = color(RED)
+    line.marker.format.line.color.rgb = color(RED)
+    if math_labels:
+        text_block(slide, x, y + h - label_h, w, label_h, math_labels, 12, MUTED)
+
+
+def sample_table(slide, data, x, y, w):
+    points = data["points"]
+    if not points:
+        return
+    indices = sorted({0, len(points) // 2, len(points) - 1})
+    # The complete series remains editable in the adjacent chart workbook.
+    rows = [[plain_label(data["x"]), plain_label(data["y"])]] + [
+        [f"{v:.5g}" for v in points[i]] for i in indices
+    ]
+    table = slide.shapes.add_table(
+        len(rows), 2, Inches(x), Inches(y), Inches(w), Inches(0.32 * len(rows))
+    ).table
+    for i, values in enumerate(rows):
+        for j, value in enumerate(values):
+            cell = table.cell(i, j)
+            cell.margin_top = cell.margin_bottom = Inches(0.02)
+            cell.margin_left = cell.margin_right = Inches(0.08)
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = color("EAF0F1" if i == 0 else WHITE)
+            cell.text = value
+            p = cell.text_frame.paragraphs[0]
+            p.font.name, p.font.size, p.font.bold = FONT, Pt(11), i == 0
+            p.font.color.rgb = color(INK)
+            p.space_before = p.space_after = Pt(0)
+
+
+def slide_chrome(slide, course, lesson, number, total, section):
+    bg = slide.background.fill
+    bg.solid()
+    bg.fore_color.rgb = color(PAPER)
+    box(slide, 0, 0, W, 0.55, WHITE)
+    box(slide, 0, 0.54, W, 0.012, LINE)
+    box(slide, 0, 0.54, W * number / total, 0.024, RED)
+    box(slide, 0.32, 0.13, 0.07, 0.28, RED)
+    course_width = min(5.8, max(1.1, width_units(course["title"]) * 0.184 + 0.20))
+    text_block(slide, 0.48, 0.11, course_width, 0.34, [course["title"]], 13, INK, True)
+    text_block(
+        slide,
+        0.52 + course_width,
+        0.12,
+        W - course_width - 1.0,
+        0.34,
+        [plain_label(lesson["title"])],
+        12,
+        MUTED,
+    )
+    box(slide, 0, 8.00, W, 0.50, WHITE)
+    box(slide, 0, 8.00, W, 0.012, LINE)
+    text_block(slide, 0.34, 8.10, 11.65, 0.28, [plain_label(section)], 10, MUTED)
+    text_block(
+        slide, 12.1, 8.10, 1.10, 0.28, [f"{number:02d} / {total:02d}"], 11, MUTED, True
+    )
+
+
+def section_heading(slide, section, title, top, title_h):
+    box(slide, 0.52, top + 0.11, 0.38, 0.035, RED)
+    text_block(slide, 1.00, top, 11.88, 0.32, [section], 13, MUTED, True)
+    text_block(slide, 0.52, top + 0.40, 12.50, title_h, [title], 32, INK, True)
+
+
+def cover_page(slide, page, cover, ordinal):
+    title = page["title"]
+    title_h = min(2.22, max(0.88, natural_height([title], 6.8, 39, True)))
+    body_h = min(1.60, max(0.50, natural_height(page["body"], 6.7, 20)))
+    block_h = 0.50 + title_h + 0.22 + body_h + 1.05
+    top = 0.64 + (7.26 - block_h) / 2
+    text_block(
+        slide,
+        0.64,
+        top,
+        6.80,
+        0.34,
+        [f"第 {ordinal} 讲　·　" + page["section"]],
+        14,
+        RED,
+        True,
+    )
+    text_block(slide, 0.64, top + 0.48, 6.80, title_h, [title], 39, INK, True)
+    body_top = top + 0.52 + title_h
+    text_block(slide, 0.65, body_top, 6.70, body_h + 0.10, page["body"], 20, "3F4D52")
+    meta = body_top + body_h + 0.27
+    box(slide, 0.65, meta, 6.52, 0.012, LINE)
+    text_block(slide, 0.65, meta + 0.16, 0.65, 0.32, ["教材"], 13, INK, True)
+    text_block(slide, 1.36, meta + 0.15, 5.86, 0.80, [page["book"]], 14, MUTED)
+    hero = page.get("hero")
+    if hero and hero.get("points"):
+        chart(slide, hero, 7.58, 2.00, 5.40, 3.73)
+        if hero.get("title"):
+            text_block(slide, 7.75, 5.85, 5.02, 0.70, [hero["title"]], 14, MUTED)
+    else:
+        with Image.open(cover) as img:
+            scale = min(5.24 / img.width, 3.86 / img.height)
+            w, h = img.width * scale, img.height * scale
+        slide.shapes.add_picture(
+            str(cover),
+            Inches(10.32 - w / 2),
+            Inches(4.18 - h / 2),
+            width=Inches(w),
+            height=Inches(h),
+        )
+
+
+def band(slide, x, y, w, h, paragraphs, size, equation=False):
+    # Impress renders native OMML glyphs in black even when Office color is set.
+    # A light writing surface keeps radicals and fraction rules visible in both.
+    box(slide, x, y, w, h, WHITE if equation else "F7EAE8")
+    box(slide, x, y, 0.07, h, RED)
+    if equation:
+        label_w = 1.02
+        box(slide, x + 0.07, y, label_w, h, "202A2E")
+        text_block(
+            slide,
+            x + 0.22,
+            y + (h - 0.34) / 2,
+            label_w - 0.22,
+            0.34,
+            ["公式"],
+            15,
+            WHITE,
+            True,
+        )
+    else:
+        label_w = 0
+    text_block(
+        slide,
+        x + 0.24 + label_w,
+        y + 0.12,
+        w - 0.49 - label_w,
+        h - 0.24,
+        paragraphs,
+        size,
+        INK,
+    )
 
 
 def make_deck(path, course, lesson, content, book, cover, ordinal):
-    template = ASSETS / "lecture-template.pptx"
-    prs = Presentation(template)
-    # Keep the template master and theme, remove its worked-example slides.
+    prs = Presentation(ASSETS / "lecture-template.pptx")
     for item in list(prs.slides._sldIdLst):
         prs.part.drop_rel(item.rId)
         prs.slides._sldIdLst.remove(item)
     prs.slide_width, prs.slide_height = Inches(W), Inches(H)
     prs._element.sldSz.set("type", "custom")
     prs.core_properties.title = lesson["title"]
-    prs.core_properties.author = "、".join(
-        person["name"] for person in course["creators"]
-    )
-    reading = content["reading"]
-    reading_lines = [
-        line.strip() for line in URL.sub("", reading).splitlines() if line.strip()
-    ]
-    reading_links = list(
-        dict.fromkeys(
-            filter(
-                None, [content.get("reading_url"), *URL.findall(reading), book["url"]]
-            )
-        )
-    )
-    pages = [
-        {"title": lesson["title"], "body": [lesson["summary"]]},
-        *content["slides"],
-        {
-            "title": "本讲教材与阅读范围",
-            "body": [book["title"], *reading_lines],
-            "links": reading_links,
-        },
-    ]
+    prs.core_properties.author = "、".join(p["name"] for p in course["creators"])
+    pages = lecture_pages(course, lesson, content, book)
     for number, page in enumerate(pages, 1):
-        lines = list(page["body"])
-        for step in page.get("steps", []):
-            lines.append(f"{step['label']}　{step['text']}")
-            if step.get("equation"):
-                lines.append(display(step["equation"]))
-        if page.get("role") == "question":
-            check = content["checkpoint"]
-            lines.append("课堂作答　" + check["prompt"] + "（" + check["unit"] + "）")
         slide = prs.slides.add_slide(prs.slide_layouts[6])
-        background = slide.background.fill
-        background.solid()
-        background.fore_color.rgb = color(PAPER)
-        text_block(
-            slide,
-            0.7,
-            0.33,
-            11,
-            0.36,
-            [course["title"] + f"   /   第 {ordinal} 讲"],
-            15,
-            GREEN,
-            True,
-        )
-        box(slide, 0.7, 0.94, 11.92, 0.025, "ADC6BC")
-        if number == 1:
-            text_block(slide, 0.73, 1.48, 7.1, 2.15, [page["title"]], 42, INK, True)
-            text_block(slide, 0.76, 4.05, 6.75, 1.94, page["body"], 23)
-            with Image.open(cover) as image:
-                image_h = 4.39 * image.height / image.width
-            slide.shapes.add_picture(
-                str(cover), Inches(8.12), Inches(3.43 - image_h / 2), width=Inches(4.39)
-            )
+        slide_chrome(slide, course, lesson, number, len(pages), page["section"])
+        if page["layout"] == "cover":
+            cover_page(slide, page, cover, ordinal)
         else:
-            text_block(slide, 0.71, 1.11, 11.88, 1.04, [page["title"]], 32, INK, True)
-            body_width = 6.87 if page.get("diagram") else 11.62
-            equation = page.get("equation")
-            body_h = 4.0 if equation else 5.22
-            if page.get("links"):
-                body_h = 4.05
-            text_block(slide, 0.78, 2.24, body_width, body_h, lines, 23)
-            if page.get("diagram"):
-                chart(slide, page["diagram"])
-            if equation:
-                strip_height = 1.85 if r"\begin{cases}" in equation else 1.05
-                top = 7.49 - strip_height
-                box(slide, 0.73, top, 12.15, strip_height, "E0EFE7")
-                text_block(
-                    slide,
-                    0.95,
-                    top + 0.07,
-                    11.68,
-                    strip_height - 0.12,
-                    [display(equation)],
-                    22,
-                    GREEN,
-                    True,
-                )
-            if page.get("links"):
-                for idx, link in enumerate(page["links"][:4]):
-                    cell = 11.75 / min(len(page["links"]), 4)
-                    text_block(
-                        slide,
-                        0.8 + idx * cell,
-                        6.72,
-                        cell - 0.12,
-                        0.55,
-                        [f"教材来源 {idx + 1} ↗"],
-                        17,
-                        GREEN,
-                        True,
-                        link,
-                    )
-        box(slide, 0.7, 7.91, 11.92, 0.014, "B7C8BF")
-        text_block(slide, 0.73, 8.02, 11, 0.3, [lesson["title"]], 12)
-        text_block(
-            slide, 11.79, 8.0, 1.15, 0.34, [f"{number} / {len(pages)}"], 13, GREEN
-        )
+            teaching_page(slide, page, content["checkpoint"])
         notes = [page.get("notes", ""), *page.get("links", [])]
         if any(notes):
             slide.notes_slide.notes_text_frame.text = "\n".join(filter(None, notes))
     prs.save(path)
     return pages
+
+
+def teaching_page(slide, page, checkpoint):
+    kind = page["layout"]
+    diagram, eq = page.get("diagram"), page.get("equation")
+    panels, steps = page.get("panels", []), page.get("steps", [])
+    body = list(page["body"])
+    if panels and (diagram or steps):
+        # A mixed page keeps its panel text beside the chart or above the proof.
+        body.extend(p["title"] + "　" + p["text"] for p in panels)
+        panels = []
+    # A closing paragraph on a prose page occupies the same takeaway strip as in T01.
+    callout = []
+    if kind == "checkpoint":
+        callout = [checkpoint["prompt"] + "（" + checkpoint["unit"] + "）"]
+    elif kind in {"experiment", "text"} and len(body) > 1:
+        callout = [body.pop()]
+    x, width = 0.52, 12.55
+    narrative_w = 6.72 if diagram else width
+    title_h = min(1.04, max(0.57, natural_height([page["title"]], width, 32, True)))
+    header_h = 0.40 + title_h + 0.18
+    footer_h = 0.54 if page.get("links") else 0
+    if eq:
+        footer_h = min(
+            2.14, max(0.77, natural_height([display(eq)], width - 1.54, 22) + 0.24)
+        )
+    elif callout:
+        footer_h = min(
+            2.18, max(0.72, natural_height(callout, width - 0.52, 20) + 0.24)
+        )
+    gap = 0.18 if footer_h else 0
+    remaining = 7.16 - header_h - gap - footer_h
+    if panels:
+        panel_w = width / len(panels) - 0.36
+        panel_h = max(
+            natural_height([p["title"]], panel_w, 19, True)
+            + natural_height([p["text"]], panel_w, 17)
+            + 0.33
+            for p in panels
+        )
+    else:
+        panel_h = 0
+    if eq and callout:
+        body.extend(callout)
+    narrative = body.copy()
+    for step in steps:
+        narrative.append(step["label"] + "　" + step["text"])
+        if step.get("equation"):
+            narrative.append(display(step["equation"]))
+    text_h = natural_height(narrative, narrative_w - 0.36, 22)
+    natural = max(text_h + 0.32, 4.06 if diagram else 0) + panel_h
+    content_h = min(remaining, max(1.10, natural))
+    top = 0.72 + (remaining - content_h) / 2
+    section_heading(slide, page["section"], page["title"], top, title_h)
+    y = top + header_h
+    if panels:
+        # Keep all authored prose even when a page combines an introduction with panels.
+        panel_h = min(panel_h, content_h * 0.82) if body else content_h
+        body_h = content_h - panel_h
+        if body:
+            text_block(slide, x, y, width, max(0.28, body_h - 0.12), body, 20)
+        py = y + body_h
+        box(slide, x, py, width, 0.015, LINE)
+        box(slide, x, py + panel_h - 0.02, width, 0.015, LINE)
+        for idx, panel in enumerate(panels):
+            px = x + idx * width / len(panels)
+            if idx:
+                box(slide, px, py, 0.015, panel_h, LINE)
+            head_h = min(
+                panel_h * 0.42, natural_height([panel["title"]], panel_w, 19, True)
+            )
+            text_block(
+                slide,
+                px + 0.12,
+                py + 0.12,
+                panel_w,
+                head_h,
+                [panel["title"]],
+                19,
+                RED,
+                True,
+            )
+            text_block(
+                slide,
+                px + 0.12,
+                py + 0.20 + head_h,
+                panel_w,
+                max(0.29, panel_h - head_h - 0.30),
+                [panel["text"]],
+                17,
+                INK,
+            )
+    elif diagram:
+        text_block(
+            slide, x, y + 0.07, narrative_w - 0.14, content_h - 0.12, narrative, 21
+        )
+        cx, cw = 7.50, 5.48
+        box(slide, cx - 0.08, y, 0.014, content_h, LINE)
+        table_h = 0.32 * (min(3, len(diagram["points"])) + 1)
+        chart(slide, diagram, cx, y, cw, max(1.50, content_h - table_h - 0.18))
+        sample_table(slide, diagram, cx + 0.10, y + content_h - table_h, cw - 0.20)
+    elif steps:
+        intro_h = (
+            min(natural_height(body, width, 20) + 0.12, content_h * 0.42) if body else 0
+        )
+        if body:
+            text_block(slide, x, y, width, intro_h, body, 20)
+        draw_steps(slide, steps, x, y + intro_h, width, content_h - intro_h)
+    elif kind == "reading":
+        text_block(slide, x, y, width, content_h - 0.05, body, 21, INK)
+    else:
+        box(slide, x, y, width, 0.016, LINE)
+        text_block(slide, x, y + 0.16, width - 0.15, content_h - 0.21, body, 22, INK)
+    after = y + content_h + gap
+    if eq:
+        band(slide, x, after, width, footer_h, [display(eq)], 22, equation=True)
+    elif callout:
+        band(slide, x, after, width, footer_h, callout, 20)
+    elif page.get("links"):
+        links = page["links"]
+        cell = width / len(links)
+        for i, link in enumerate(links):
+            text_block(
+                slide,
+                x + cell * i,
+                after,
+                cell - 0.10,
+                0.50,
+                [f"教材来源 {i + 1} ↗"],
+                15,
+                RED,
+                True,
+                link,
+            )
+
+
+def draw_steps(slide, steps, x, y, width, height):
+    label_w = 2.30
+    values = [
+        [s["text"], *([display(s["equation"])] if s.get("equation") else [])]
+        for s in steps
+    ]
+    weights = [
+        max(
+            natural_height([s["label"]], label_w, 15, True),
+            natural_height(lines, width - label_w - 0.40, 18),
+        )
+        + 0.13
+        for s, lines in zip(steps, values)
+    ]
+    for step, lines, weight in zip(steps, values, weights):
+        row_h = height * weight / sum(weights)
+        box(slide, x, y, width, 0.014, LINE)
+        text_block(
+            slide,
+            x + 0.03,
+            y + 0.055,
+            label_w,
+            row_h - 0.075,
+            [step["label"]],
+            15,
+            RED,
+            True,
+        )
+        text_block(
+            slide,
+            x + label_w + 0.25,
+            y + 0.035,
+            width - label_w - 0.30,
+            row_h - 0.055,
+            lines,
+            18,
+        )
+        y += row_h
 
 
 def build(root):
@@ -395,7 +644,8 @@ def build(root):
             if topics
             else ""
         )
-        section += f'<li><p><a href="{target}">{escape(lesson["title"])}</a><br>{escape(URL.sub("", reading))} {refs}</p>{mapping}</li>'
+        reading_text = "\n".join(line.rstrip() for line in URL.sub("", reading).splitlines())
+        section += f'<li><p><a href="{target}">{escape(lesson["title"])}</a><br>{escape(reading_text)} {refs}</p>{mapping}</li>'
 
     section += "</ol></section>"
     original = re.sub(

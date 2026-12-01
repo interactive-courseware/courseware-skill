@@ -29,7 +29,7 @@
     const py = y => bottom - (bottom-top)*(y-yMin)/(yMax-yMin || 1);
     const label = n => Number(n.toPrecision(3)).toString();
     ctx.font = "12px system-ui, sans-serif";
-    ctx.fillStyle = "#153e47";
+    ctx.fillStyle = "#35474e";
     if (!figure.querySelector(".plot-area")) {
       ctx.fillText(ylabel,8,16);
       ctx.textAlign="right";
@@ -37,14 +37,14 @@
     }
     for (let i=0;i<=4;i++) {
       const y=yMin+(yMax-yMin)*i/4, x=xMin+(xMax-xMin)*i/4;
-      ctx.strokeStyle="#c5d2cc";ctx.beginPath();ctx.moveTo(left,py(y));ctx.lineTo(right,py(y));ctx.stroke();
+      ctx.strokeStyle="#d7e0e2";ctx.beginPath();ctx.moveTo(left,py(y));ctx.lineTo(right,py(y));ctx.stroke();
       ctx.textAlign="right";ctx.fillText(label(y),left-5,py(y)+4);
       ctx.textAlign="center";ctx.fillText(label(x),px(x),bottom+18);
     }
-    ctx.strokeStyle="#14685a"; ctx.lineWidth=2.4; ctx.beginPath();
+    ctx.strokeStyle="#243238"; ctx.lineWidth=2.4; ctx.beginPath();
     points.forEach(([x,y],i) => i===0 ? ctx.moveTo(px(x),py(y)) : ctx.lineTo(px(x),py(y)));
     ctx.stroke();
-    ctx.fillStyle="#a14b1d";ctx.beginPath();ctx.arc(px(selectedX),py(selectedY),5.5,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle="#b7433f";ctx.beginPath();ctx.arc(px(selectedX),py(selectedY),5.5,0,2*Math.PI);ctx.fill();
   }
   document.querySelectorAll(".data-plot").forEach(figure => {
     figure.querySelector("input").addEventListener("input", () => paintPlot(figure));
@@ -96,10 +96,32 @@
     if (pages[index].querySelector(".workbench")) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
   }
   function go(index) { location.hash=String(fit(index,0,pages.length-1)+1); }
+  const overview = document.querySelector("#slide-overview");
+  if (overview) {
+    document.querySelector("#overview").addEventListener("click", () => {
+      overview.querySelector("[aria-current]")?.removeAttribute("aria-current");
+      const active = overview.querySelector(`[data-jump="${current()+1}"]`);
+      active.setAttribute("aria-current","page");
+      overview.showModal();
+      active.focus();
+    });
+    overview.querySelector("[data-close]").addEventListener("click", () => overview.close());
+    overview.addEventListener("click", event => {
+      const card = event.target.closest("[data-jump]");
+      if (card) {
+        overview.close();
+        go(Number(card.dataset.jump)-1);
+      } else if (event.target === overview) {
+        const {left,top,right,bottom} = overview.getBoundingClientRect();
+        if (event.clientX<left || event.clientX>right || event.clientY<top || event.clientY>bottom) overview.close();
+      }
+    });
+  }
   menu.addEventListener("change",() => go(menu.selectedIndex));
   previous.addEventListener("click",() => go(current()-1));
   next.addEventListener("click",() => go(current()+1));
   document.addEventListener("keydown",event => {
+    if (overview?.open) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.target.closest("input,select,textarea,[contenteditable=true]")) return;
     if (event.key===" " && event.target.closest("button,a,summary")) return;
     const targets = {ArrowLeft:current()-1,ArrowRight:current()+1,PageUp:current()-1,PageDown:current()+1,Home:0,End:pages.length-1," ":current()+1};
@@ -119,7 +141,13 @@
   const fullscreen = document.querySelector("#fullscreen");
   fullscreen.hidden=!document.fullscreenEnabled;
   fullscreen.addEventListener("click",()=> document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
-  document.addEventListener("fullscreenchange",()=> { fullscreen.textContent=document.fullscreenElement?"退出全屏":"全屏"; });
+  document.addEventListener("fullscreenchange",()=> {
+    const label = document.fullscreenElement ? "退出全屏" : "全屏";
+    fullscreen.setAttribute("aria-label",label);
+    fullscreen.title = label;
+    fullscreen.setAttribute("aria-pressed",String(Boolean(document.fullscreenElement)));
+    if (!fullscreen.firstElementChild) fullscreen.textContent = label;
+  });
   window.addEventListener("hashchange", () => { show(); window.scrollTo(0,0); });
   show();
 })();
