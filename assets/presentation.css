@@ -25,3 +25,19 @@ table{width:100%;border-collapse:collapse;background:#fff}td,th{border-bottom:1p
 footer{justify-content:space-between;padding:1rem 0 0}.chapter-menu{gap:.55rem}.chapter-menu span{font-size:.9rem;color:#405d56}.chapter-menu select{max-width:min(52vw,40rem)}#counter{font-variant-numeric:tabular-nums}
 @media(max-width:760px){.spread.paired{grid-template-columns:1fr}.mast{gap:.4rem .8rem}.mast nav{width:100%;margin:0;gap:.75rem}.mast nav a{font-size:.84rem}.mast button{padding:.1rem .45rem}.slide{padding:1.2rem}.stage{min-height:20rem}.chapter-menu select{max-width:calc(100vw - 7rem)}.book,.lecture{font-size:.92rem}.chapter-menu,.paging{gap:.45rem}.cover{max-height:240px;object-fit:contain}.prose{font-size:1.05rem}.workbench canvas,.data-plot canvas{height:205px}}
 @media print{.mast nav,footer,progress,.workbench button,.derivation button{display:none}.stage{border:0}.slide[hidden],.derivation li[hidden]{display:block!important}.slide{break-after:page}}
+
+/* Keep the lecture canvas inside a MacBook Pro 16:10 working area. */
+@media screen and (min-width:761px){
+  .lesson-deck{width:min(calc(100% - 2rem),calc((100svh - 8.7rem)*1.6));max-width:1600px;padding:0;margin:auto}
+  .mast{min-height:3.75rem}.stage{width:100%;height:auto;min-height:0;aspect-ratio:16/10;container-type:inline-size;overflow:hidden}
+  .slide{height:100%;overflow:auto;padding:clamp(1.5rem,3.1cqw,3.1rem) clamp(1.8rem,4.2cqw,4rem);scrollbar-gutter:stable}
+  .slide h1{font-size:clamp(2rem,4.2cqw,4.1rem)}.slide h2{font-size:clamp(1.55rem,2.85cqw,3rem)}
+  .prose{font-size:clamp(1rem,1.75cqw,1.57rem);line-height:1.7}.spread{gap:clamp(1.3rem,3cqw,2.9rem)}
+  .workbench h2,.workbench h3{font:700 1.13rem/1.48 system-ui,sans-serif;margin:0 0 .65em}
+  .slide-cover{padding-top:6cqw}.chapter-menu select{max-width:min(45vw,36rem)}
+}
+.katex{font-size:1.04em}.inline-equation{display:inline-block;vertical-align:baseline;max-width:100%}
+.math{white-space:normal;line-height:1.65;padding:.78em 1em;overflow-x:auto}.math .katex{font-size:1.1em}
+.prose .math,.derivation .math{margin:.7em 0}.derivation .math{background:white}
+.slide .workbench table{margin-top:.65em}.formula-scroll{overflow-x:auto}
+.data-plot .plot-area{position:relative}.plot-area .axis-x,.plot-area .axis-y{position:absolute;color:#153e47;font:12px system-ui,sans-serif;pointer-events:none}.plot-area .axis-y{top:3px;left:8px}.plot-area .axis-x{bottom:3px;right:8px}

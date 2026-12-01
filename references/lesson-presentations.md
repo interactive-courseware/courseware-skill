@@ -6,6 +6,8 @@
 
 例如《把变化画出来》的第一讲从出租车里程与费用恢复斜率和截距，范围为 Jay Abramson《College Algebra 2e》§4.1 *Linear Functions*。第二讲用数据建立直线模型、讨论预测范围，衔接 §4.2 *Modeling with Linear Functions*。计划中的非线性课时保留其清单条目，待内容具备后再建设。[§4.1](https://openstax.org/books/college-algebra-2e/pages/4-1-linear-functions) · [§4.2](https://openstax.org/books/college-algebra-2e/pages/4-2-modeling-with-linear-functions)
 
+导学课可以围绕一个典型问题建立符号、方法和阅读路径。承担一章的讲义先列该章实际要教的概念与方法，再逐项补足推导、带单位算例、独立检验及适用边界。若课程只选讲某一节或一类工况，在 `reading` 中明确选讲范围。书中仅供课后阅读的内容单列为延伸阅读，课程首页只列学生能在讲义中找到的教学内容。
+
 ## 把讲稿写到能直接授课
 
 - 为本讲设定一个学完后能独立解决的问题。按学生的推理顺序拆页，用每页标题说明该步结论。无固定页数、下限或上限。若完整教学内容需要百页，就按主题与题目组织百页长讲，并提供能直接跳到指定标题的本讲目录。严禁把同一段话机械切页凑数。
@@ -17,21 +19,50 @@
 
 课程根目录下的 `slides.json` 保存 `book.title` 和 `book.url`。`lessons` 以实际已发布课时的稳定 ID 为键。每讲含 `reading` 和按讲授顺序排列的 `slides`，可用 `reading_url` 指向本讲对应章节。每页含 `title` 和段落数组 `body`，按内容填写 `equation`、`notes`、`diagram`，多步推导用 `steps` 逐步呈现每一步的名称、说明及公式。每讲的 `checkpoint` 包含 `prompt`、`unit`、数值 `answer`、绝对误差 `tolerance`、错答用的 `hint` 和解答 `explanation`。图表的 `x` 和 `y` 为带单位的轴名，`points` 为数值对。生成器自动补入封面和教材阅读页。
 
-从课程现有讲次建立映射，保留课时 ID、分组和教学顺序。生成器核对讲稿与已发布课时的 ID 集合。课程目录与页内教材引用对学生可见；门户继续读取 `course.json`。文件布局、白名单及导入要求见[课程仓库标准](course-repository-standard.md)。
+在每讲加入 `coverage` 数组。一个对象内的 `topic` 为实际教授的知识点，`reference` 为教材章、节或有据可查的页段，`titles` 为对应的正文页标题。例如以下 JSON 的两个标题须与本讲两页的 `title` 逐字相同。
 
-在作者机安装 `python-pptx`、`Pillow` 和 `lxml`。活动提取器使用 `lxml` 读取实验控件和相关脚本。在技能目录运行以下命令。
+```json
+{
+  "topic": "从两次观测恢复直线参数",
+  "reference": "OpenStax《College Algebra 2e》§4.1 Linear Functions",
+  "titles": ["斜率表示每增加一单位输入的变化", "截距由任意一个实测点恢复"]
+}
+```
+
+逐页核对每个主题与其出处，覆盖本讲讲授、推导、实验及自测的实际范围。使用讲内唯一的页标题，改名时同步更新映射。课程首页据此生成带 `#页号` 的链接。生成器自动插入的封面和阅读页不用写入 `titles`。门户继续读取 `course.json` 的原课时 ID、分组和入口。[课程仓库标准](course-repository-standard.md)
+
+## 数学排版与构建
+
+`equation` 与 `steps[].equation` 填裸 TeX。正文和步骤说明中的行内公式用 `\( ... \)` 包裹。在 JSON 文件内反斜杠写两次，下面给出一个可直接解析的讲义页。
+
+```json
+{
+  "title": "由压差恢复速度",
+  "body": ["以同一流线上静压与总压的差值 \\(q=p_t-p_s\\) 计算速度。"],
+  "equation": "U=\\sqrt{\\frac{2q}{\\rho}}",
+  "steps": [
+    {"label": "取压差", "text": "令两孔高度相同。", "equation": "q=p_t-p_s"},
+    {"label": "取正根", "text": "速度大小为正，密度 \\(\\rho\\) 取测量状态的值。", "equation": "U=\\sqrt{2q/\\rho}"}
+  ]
+}
+```
+
+生成 HTML 会把公式交给随课分发的 KaTeX，输出视觉排版及可访问的 MathML，并使用课程包内的字体。生成 PPTX 时，作者机由 Node.js 运行同一套 KaTeX，再由 Microsoft Office 的 XSLT 把 MathML 转为可用 PowerPoint 公式编辑器修改的 Office Math（OMML）。Playwright 调用 Chrome 按实际字体度量混排几何。
+
+准备可运行 `node` 的 Node.js，以及 Python 包 `python-pptx`、`Pillow`、`lxml`、`playwright`。Chrome 默认使用 Playwright 的 `chrome` 通道，可用 `python3 -m playwright install chrome` 安装。作者机已有其他可用通道时，按安装情况设置 `COURSEWARE_CHROME_CHANNEL`。生成器默认读取 macOS Word 中的 `/Applications/Microsoft Word.app/Contents/Resources/mathml2omml.xsl`。其他安装位置通过 `COURSEWARE_MML2OMML` 指定实际的 Office `MML2OMML.XSL` 路径。浏览课程只需生成的静态文件。在技能目录运行生成器。
 
 ```sh
 python3 scripts/build_decks.py /path/to/course-repo
 ```
 
-生成器使用同一讲稿生成两个教学版本。网页 `index.html` 将正文和公式写成可选择、可复制的 HTML，保留图表数据表、可逐步展开的推导、同页实验和提交反馈。严禁把整页截图用作网页版讲授内容。配套 PowerPoint 使用统一模板，保有可编辑的正文、公式文字和数值图表。课程包中的页面、脚本与资源可离线使用。[统一模板](../assets/lecture-template.pptx) · [生成脚本](../scripts/build_decks.py)
+网页 `index.html` 保留可选择的正文、排版公式、图表数据表、逐步推导、同页实验和提交反馈。PowerPoint 采用 13.6 × 8.5 英寸的 16:10 页面，保有可编辑的正文、数学对象和数值图表。桌面网页按可用宽高保持 16:10 讲义画布，工具栏、页码与翻页控件占用画布外的空间。窄屏改用单栏并依内容向下滚动。[统一模板](../assets/lecture-template.pptx) · [生成脚本](../scripts/build_decks.py)
 
 修改教学内容时编辑讲稿；修改实验时编辑相应的活动源与本地脚本，重新生成后通过“课堂实验”检查同页嵌入结果。用本讲目录或页码跳转，按钮、键盘和实验控件应各自正确响应。
 
 ## 交付前逐讲核对
 
-1. 对照所列教材核查概念、方法和适用边界的实际覆盖。沿算例独立检查每一步如何由上一步得到，并能说出一项改变条件后仍可迁移的解题技能。用新参数或反例验证学生可独立完成该任务。
-2. 从课程首页依次找到讲授、推导、实验、自测、解析和教材出处。检查本讲目录能直接跳到远端页号；从某个 `#页号` 重新打开应定位到同页。在手机和桌面检查选字、复制公式、表格、图例和逐步展开效果。
-3. 在“课堂实验”原地操作控件，核对即时读数和量纲；用明显错误与正确数值分别提交“随堂自测”，检查提示、容差、解析和当前课时定位。下载 PowerPoint，抽查可编辑对象、核心讲授内容、页序及教材依据。
-4. 用 `courseware validate` 校验同一提交，检查 `resources` 的 PPTX 关联，确认原生课堂页面的所有本地依赖都在白名单中。用多层版本前缀访问正文、实验、数据下载和自测；另外核对课时数、PPTX 数和实际页数。
+1. 从出版社目录核对出处，从正文反查 `coverage` 的每一页。独立复算关键中间量、单位、符号、图上的代表点和自测答案。用另一组参数或边界工况检验推导与课堂实验是否仍一致。
+2. 从课程首页按教材主题跳页，并从 `#页号` 重新打开长讲中的推导、实验与解析。断开外网后选取正文与行内公式，检查分数、根号、上下标和 MathML。展开最后一条推导和数据表，检查公式、图例与按钮均可到达。
+3. 用浏览器 CSS 视口 1440 × 900 和 1512 × 982 检查桌面画布实际宽高比、页脚可见性、并排文字与图表的边界。390 × 844 检查手机单栏、页面横向溢出、长公式自身滚动及触摸控件。检查 PPTX 的页面宽高、公式与相邻正文或图表是否重叠，渲染含长公式、分步推导和图表的代表页。在 PowerPoint 中选中并修改一个分式或根式，核对数学结构和正文位置。
+4. 在“课堂实验”原地操作滑块，核对即时数值、图表、量纲与页面定位。提交明显错答、容差内正确值，检查提示与解析。下载 PPTX 核对页序、可编辑图表及教材来源。
+5. 用 `courseware validate` 校验同一提交，核对 `resources` 中的课时附件、静态白名单与 KaTeX 字体。用多层版本前缀访问正文、实验、数据下载和自测，分别清点课时、PPTX 和讲义页数。

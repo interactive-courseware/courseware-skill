@@ -12,6 +12,7 @@ from pathlib import Path
 
 from lesson_activity import activity_markup
 from lesson_view import viewer
+from course_math import display, prepare, mixed_block
 from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import XyChartData
@@ -26,7 +27,7 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets"
 INK, GREEN, PAPER, WHITE = "18383C", "0C6A5B", "FAF9F3", "FFFFFF"
 FONT = "Arial Unicode MS"
 URL = re.compile(r"https://[^\s，。；、）)】<>]+")
-W, H = 13.333333, 7.5
+W, H = 13.6, 8.5
 
 
 def color(value):
@@ -48,6 +49,8 @@ def width_units(value):
 
 
 def text_block(slide, x, y, w, h, paragraphs, size, shade=INK, bold=False, link=None):
+    if any(r"\(" in t for t in paragraphs):
+        return mixed_block(slide, x, y, w, h, paragraphs, size, shade, bold)
     shape = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     frame = shape.text_frame
     frame.auto_size = MSO_AUTO_SIZE.NONE
@@ -63,7 +66,7 @@ def text_block(slide, x, y, w, h, paragraphs, size, shade=INK, bold=False, link=
     for index, value in enumerate(paragraphs):
         p = frame.add_paragraph() if index else frame.paragraphs[0]
         p.space_after = Pt(size * 0.46 if index + 1 < len(paragraphs) else 0)
-        p.line_spacing = Pt(size * 1.36)
+        p.line_spacing = 1.22
         run = p.add_run()
         run.text = value
         run.font.name, run.font.size, run.font.bold = FONT, Pt(size), bold
@@ -111,6 +114,7 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
         prs.part.drop_rel(item.rId)
         prs.slides._sldIdLst.remove(item)
     prs.slide_width, prs.slide_height = Inches(W), Inches(H)
+    prs._element.sldSz.set("type", "custom")
     prs.core_properties.title = lesson["title"]
     prs.core_properties.author = "、".join(
         person["name"] for person in course["creators"]
@@ -138,7 +142,10 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
     for number, page in enumerate(pages, 1):
         lines = list(page["body"])
         for step in page.get("steps", []):
-            lines.append(f"{step['label']}　{step['text']} " + step.get("equation", ""))
+            lines.append(
+                f"{step['label']}　{step['text']} "
+                + (display(step["equation"]) if step.get("equation") else "")
+            )
         if page.get("role") == "question":
             check = content["checkpoint"]
             lines.append("课堂作答　" + check["prompt"] + "（" + check["unit"] + "）")
@@ -170,22 +177,34 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
             text_block(slide, 0.71, 1.11, 11.88, 1.04, [page["title"]], 32, INK, True)
             body_width = 6.87 if page.get("diagram") else 11.62
             equation = page.get("equation")
-            body_h = 3.56 if equation else 4.25
+            body_h = 4.0 if equation else 5.22
             if page.get("links"):
-                body_h = 3.48
+                body_h = 4.05
             text_block(slide, 0.78, 2.24, body_width, body_h, lines, 23)
             if page.get("diagram"):
                 chart(slide, page["diagram"])
             if equation:
-                box(slide, 0.73, 5.89, 11.86, 0.75, "E0EFE7")
-                text_block(slide, 0.95, 5.98, 11.36, 0.56, [equation], 22, GREEN, True)
+                strip_height = 1.85 if r"\begin{cases}" in equation else 1.05
+                top = 7.49 - strip_height
+                box(slide, 0.73, top, 12.15, strip_height, "E0EFE7")
+                text_block(
+                    slide,
+                    0.95,
+                    top + 0.07,
+                    11.68,
+                    strip_height - 0.12,
+                    [display(equation)],
+                    22,
+                    GREEN,
+                    True,
+                )
             if page.get("links"):
                 for idx, link in enumerate(page["links"][:4]):
                     cell = 11.75 / min(len(page["links"]), 4)
                     text_block(
                         slide,
                         0.8 + idx * cell,
-                        5.97,
+                        6.72,
                         cell - 0.12,
                         0.55,
                         [f"教材来源 {idx + 1} ↗"],
@@ -194,10 +213,10 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
                         True,
                         link,
                     )
-        box(slide, 0.7, 6.92, 11.92, 0.014, "B7C8BF")
-        text_block(slide, 0.73, 7.02, 11, 0.3, [lesson["title"]], 12)
+        box(slide, 0.7, 7.91, 11.92, 0.014, "B7C8BF")
+        text_block(slide, 0.73, 8.02, 11, 0.3, [lesson["title"]], 12)
         text_block(
-            slide, 11.57, 7.0, 1.15, 0.34, [f"{number} / {len(pages)}"], 13, GREEN
+            slide, 11.79, 8.0, 1.15, 0.34, [f"{number} / {len(pages)}"], 13, GREEN
         )
         notes = [page.get("notes", ""), *page.get("links", [])]
         if any(notes):
@@ -216,7 +235,9 @@ def build(root):
         raise ValueError("slides.json must match published lesson IDs")
     shared = root / "web/presentation"
     shared.mkdir(parents=True, exist_ok=True)
-    for name in ("presentation.css", "presentation.js"):
+    prepare(source, course)
+    shutil.copytree(ASSETS / "katex", shared / "katex", dirs_exist_ok=True)
+    for name in ("presentation.css", "presentation.js", "lesson-math.js"):
         shutil.copyfile(ASSETS / name, shared / name)
     include = course["publish"]["include"]
     for ordinal, lesson in enumerate(lessons, 1):
@@ -329,7 +350,28 @@ def build(root):
             f'<a href="{escape(url)}">章节来源 {i}</a>'
             for i, url in enumerate(links, 1)
         )
-        section += f'<li><p><a href="{target}">{escape(lesson["title"])}</a><br>{escape(URL.sub("", reading))} {refs}</p></li>'
+        topics = []
+        content = source["lessons"][lesson["id"]]
+        for group in content.get("coverage", []):
+            slide_numbers = {
+                page["title"]: i for i, page in enumerate(content["slides"], 2)
+            }
+            anchors = "、".join(
+                f'<a href="{target}#{slide_numbers[t]}">{escape(t)}</a>'
+                for t in group["titles"]
+            )
+            topics.append(
+                f"<li><strong>{escape(group['topic'])}</strong> · {escape(group['reference'])}<br>{anchors}</li>"
+            )
+        mapping = (
+            "<details><summary>本讲教学内容与教材对照</summary><ul>"
+            + "".join(topics)
+            + "</ul></details>"
+            if topics
+            else ""
+        )
+        section += f'<li><p><a href="{target}">{escape(lesson["title"])}</a><br>{escape(URL.sub("", reading))} {refs}</p>{mapping}</li>'
+
     section += "</ol></section>"
     original = re.sub(
         r'<section id="textbook-readings">.*?</section>',

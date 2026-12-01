@@ -2,6 +2,7 @@
 
 import json
 from html import escape
+from course_math import display, plain_label
 
 
 def paragraphs(items):
@@ -12,17 +13,17 @@ def chart(data):
     x, y = escape(data["x"]), escape(data["y"])
     rows = "".join(f"<tr><td>{a:g}</td><td>{b:g}</td></tr>" for a, b in data["points"])
     return f'''<figure class="data-plot" data-points="{escape(json.dumps(data["points"]))}">
-    <figcaption>{y} 与 {x}</figcaption><canvas aria-label="{y} 随 {x} 的变化"></canvas>
+    <figcaption>{y} 与 {x}</figcaption><div class="plot-area"><canvas role="img" aria-label="数据曲线，数值见下方数据表"></canvas><span class="axis-y" aria-hidden="true">{y}</span><span class="axis-x" aria-hidden="true">{x}</span></div>
     <label>选取数据点 <input type="range" min="0" max="{len(data["points"]) - 1}" value="0" step="1"></label>
     <output aria-live="polite"></output><details><summary>查看数据表</summary>
-    <table><thead><tr><th scope="col">{x}</th><th scope="col">{y}</th></tr></thead><tbody>{rows}</tbody></table></details></figure>'''
+    <table><thead><tr><th scope="col" data-label="{x}">{x}</th><th scope="col" data-label="{y}">{y}</th></tr></thead><tbody>{rows}</tbody></table></details></figure>'''
 
 
 def derivation(steps):
     items = []
     for index, step in enumerate(steps):
         formula = (
-            f'<p class="math">{escape(step["equation"])}</p>'
+            f'<p class="math">{escape(display(step["equation"]))}</p>'
             if step.get("equation")
             else ""
         )
@@ -64,10 +65,12 @@ def viewer(
     for i, page in enumerate(pages, 1):
         role = page.get("role", "")
         title = escape(page["title"])
-        options.append(f'<option value="{i}">{i}　{title}</option>')
+        options.append(
+            f'<option value="{i}">{i}　{escape(plain_label(page["title"]))}</option>'
+        )
         body = paragraphs(page["body"])
         if page.get("equation"):
-            body += f'<p class="math">{escape(page["equation"])}</p>'
+            body += f'<p class="math">{escape(display(page["equation"]))}</p>'
         if page.get("steps"):
             body += derivation(page["steps"])
         if page.get("notes"):
@@ -112,7 +115,7 @@ def viewer(
             shortcuts.append(f'<a href="#{first}">{label}</a>')
     return f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>{escape(lesson["title"])} · {escape(course["title"])}</title><link rel="icon" href="data:,">
-    <link rel="stylesheet" href="{shared}/presentation.css"></head><body>
+    <link rel="stylesheet" href="{shared}/katex/katex.min.css"><link rel="stylesheet" href="{shared}/presentation.css"><script defer src="{shared}/katex/katex.min.js"></script><script defer src="{shared}/lesson-math.js"></script></head><body>
     <main class="lesson-deck"><header class="mast"><a class="book" href="{home}">{escape(course["title"])}</a>
     <span class="lecture">第 {ordinal} 讲</span><nav aria-label="课件工具">
     {"".join(shortcuts)}<a href="{escape(links[0])}">教材</a>

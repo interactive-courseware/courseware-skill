@@ -14,7 +14,7 @@
     const points = JSON.parse(figure.dataset.points);
     const index = Number(figure.querySelector("input").value);
     const [selectedX, selectedY] = points[index];
-    const [xlabel, ylabel] = Array.from(figure.querySelectorAll("th"), th => th.textContent);
+    const [xlabel, ylabel] = Array.from(figure.querySelectorAll("th"), th => th.dataset.label ?? th.textContent);
     figure.querySelector("output").textContent = xlabel + " = " + selectedX + "　·　" + ylabel + " = " + selectedY;
     const width = Math.max(100,canvas.clientWidth), height = canvas.clientHeight;
     const ratio = window.devicePixelRatio || 1;
@@ -30,9 +30,11 @@
     const label = n => Number(n.toPrecision(3)).toString();
     ctx.font = "12px system-ui, sans-serif";
     ctx.fillStyle = "#153e47";
-    ctx.fillText(ylabel,8,16);
-    ctx.textAlign="right";
-    ctx.fillText(xlabel,width-8,height-5);
+    if (!figure.querySelector(".plot-area")) {
+      ctx.fillText(ylabel,8,16);
+      ctx.textAlign="right";
+      ctx.fillText(xlabel,width-8,height-5);
+    }
     for (let i=0;i<=4;i++) {
       const y=yMin+(yMax-yMin)*i/4, x=xMin+(xMax-xMin)*i/4;
       ctx.strokeStyle="#c5d2cc";ctx.beginPath();ctx.moveTo(left,py(y));ctx.lineTo(right,py(y));ctx.stroke();
