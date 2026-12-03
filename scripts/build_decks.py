@@ -519,6 +519,7 @@ def build(root):
     for ordinal, lesson in enumerate(lessons, 1):
         entry = root / lesson["entry"]
         folder = entry.parent
+        folder.mkdir(parents=True, exist_ok=True)
         activity = folder / "activity.html"
         content = source["lessons"][lesson["id"]]
         if (
@@ -581,6 +582,7 @@ def build(root):
         )
         for rel in (
             str(shared.relative_to(root)) + "/",
+            entry.relative_to(root).as_posix(),
             str(deck.relative_to(root)),
             *([str(activity.relative_to(root))] if activity.exists() else []),
         ):
