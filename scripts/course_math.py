@@ -16,6 +16,8 @@ M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 A14 = "http://schemas.microsoft.com/office/drawing/2010/main"
 OFFICE_MATH = {}
+LATIN_FONT = "Inter"
+EA_FONT = "Microsoft YaHei"
 
 
 def formulas(obj, field=None):
@@ -64,8 +66,6 @@ def group_nary_operands(math):
             operand = ET.Element(ns + "mrow")
             node.addnext(operand)
             operand.extend(term)
-
-
 
 
 def prepare(*sources):
@@ -161,10 +161,24 @@ def measurement_page():
 MEASURE = Path(__file__).with_name("measure_math.js").read_text()
 
 
-def mixed_block(slide, x, y, w, h, paragraphs, size, tone, bold):
+def style_run(run, size, tone, bold):
+    from pptx.dml.color import RGBColor
+    from pptx.util import Pt
+
+    run.font.name = LATIN_FONT
+    run.font.size = Pt(size)
+    run.font.bold = bold
+    run.font.color.rgb = RGBColor.from_string(tone)
+    rpr = run._r.get_or_add_rPr()
+    ea = rpr.find("{%s}ea" % A)
+    if ea is None:
+        ea = ET.SubElement(rpr, "{%s}ea" % A)
+    ea.set("typeface", EA_FONT)
+
+
+def mixed_block(slide, x, y, w, h, paragraphs, size, tone, bold, compat_impress=False):
     from pptx.util import Pt, Inches
     from pptx.enum.text import MSO_AUTO_SIZE
-    from pptx.dml.color import RGBColor
 
     spec = {
         "paragraphs": [list(pieces(t)) for t in paragraphs],
@@ -175,7 +189,7 @@ def mixed_block(slide, x, y, w, h, paragraphs, size, tone, bold):
         "bold": bold,
     }
     layout = measurement_page().evaluate(MEASURE, spec)
-    if layout["pt"] < min(size, 16) or layout["used"] > h * 96 + 2:
+    if layout["pt"] < min(size, 15) or layout["used"] > h * 96 + 2:
         print(
             "Typesetting review",
             slide.name,
@@ -184,11 +198,36 @@ def mixed_block(slide, x, y, w, h, paragraphs, size, tone, bold):
             paragraphs[0][:56],
             flush=True,
         )
+
+    if not compat_impress:
+        # Native Office / WPS single-textbox flow: paragraphs keep inline text and
+        # editable OMML equations together so teachers can edit copy without overlapping boxes.
+        shape = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+        frame = shape.text_frame
+        frame.margin_top = frame.margin_bottom = frame.margin_left = frame.margin_right = 0
+        frame.auto_size = MSO_AUTO_SIZE.NONE
+        frame.word_wrap = True
+        pt = layout["pt"]
+        for index, raw in enumerate(paragraphs):
+            p = frame.add_paragraph() if index else frame.paragraphs[0]
+            parts = list(pieces(raw))
+            next_parts = list(pieces(paragraphs[index + 1])) if index + 1 < len(paragraphs) else []
+            before_eq = len(next_parts) == 1 and next_parts[0][0]
+            p.space_after = Pt(0 if index + 1 == len(paragraphs) else (pt * 0.18 if before_eq else pt * 0.45))
+            p.line_spacing = 1.24
+            for is_math, seg in parts:
+                if is_math:
+                    append_equation(p, seg, pt, tone)
+                elif seg:
+                    run = p.add_run()
+                    run.text = seg
+                    style_run(run, pt, tone, bold)
+        return shape
+
+    # Legacy Impress-compatibility mode: split each measured span into its own textbox.
     for row in layout["lines"]:
         if not row.get("math") and not row.get("str", "").strip():
             continue
-        # Give each native equation its measured bounds. Mixed DrawingML/OMML text
-        # runs are discarded by some Impress importers when left in the same shape.
         shape = slide.shapes.add_textbox(
             Inches(x + row["x"] / 96),
             Inches(y + row["y"] / 96),
@@ -196,9 +235,7 @@ def mixed_block(slide, x, y, w, h, paragraphs, size, tone, bold):
             Inches(max(row["h"], 1) / 96),
         )
         frame = shape.text_frame
-        frame.margin_top = frame.margin_bottom = frame.margin_left = (
-            frame.margin_right
-        ) = 0
+        frame.margin_top = frame.margin_bottom = frame.margin_left = frame.margin_right = 0
         frame.auto_size = MSO_AUTO_SIZE.NONE
         frame.word_wrap = False
         paragraph = frame.paragraphs[0]
@@ -208,12 +245,7 @@ def mixed_block(slide, x, y, w, h, paragraphs, size, tone, bold):
         else:
             run = paragraph.add_run()
             run.text = row["str"]
-            run.font.name = "Arial Unicode MS"
-            run.font.size = Pt(layout["pt"])
-            run.font.bold = bold
-            run.font.color.rgb = RGBColor.from_string(tone)
-            ea = ET.SubElement(run._r.get_or_add_rPr(), "{%s}ea" % A)
-            ea.set("typeface", "Arial Unicode MS")
+            style_run(run, layout["pt"], tone, bold)
 
 
 def plain_label(text):

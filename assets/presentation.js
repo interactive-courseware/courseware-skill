@@ -41,10 +41,19 @@
       ctx.textAlign="right";ctx.fillText(label(y),left-5,py(y)+4);
       ctx.textAlign="center";ctx.fillText(label(x),px(x),bottom+18);
     }
-    ctx.strokeStyle="#243238"; ctx.lineWidth=2.4; ctx.beginPath();
+    ctx.strokeStyle = getComputedStyle(document.querySelector(".lesson-deck")).getPropertyValue("--accent").trim() || "#b7433f";
+    ctx.lineWidth = 2.4; ctx.beginPath();
     points.forEach(([x,y],i) => i===0 ? ctx.moveTo(px(x),py(y)) : ctx.lineTo(px(x),py(y)));
     ctx.stroke();
-    ctx.fillStyle="#b7433f";ctx.beginPath();ctx.arc(px(selectedX),py(selectedY),5.5,0,2*Math.PI);ctx.fill();
+    const accent = ctx.strokeStyle;
+    points.forEach(([x,y],i) => {
+      if (i === index) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(px(x), py(y), 3.2, 0, 2*Math.PI); ctx.fill(); ctx.stroke();
+    });
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(px(selectedX),py(selectedY),5.5,0,2*Math.PI); ctx.fill();
   }
   document.querySelectorAll(".data-plot").forEach(figure => {
     figure.querySelector("input").addEventListener("input", () => paintPlot(figure));
@@ -54,13 +63,16 @@
   document.querySelectorAll(".derivation").forEach(panel => {
     const steps = Array.from(panel.querySelectorAll("li"));
     const advance = panel.querySelector("[data-step]");
+    const revealAll = panel.querySelector("[data-all]");
     const restart = panel.querySelector("[data-rewind]");
     function reveal(count) {
       steps.forEach((step,i) => { step.hidden = i>=count; });
       advance.disabled = count===steps.length;
+      if (revealAll) revealAll.disabled = count===steps.length;
       restart.disabled = count===1;
     }
     advance.addEventListener("click", () => reveal(steps.filter(step => !step.hidden).length+1));
+    if (revealAll) revealAll.addEventListener("click", () => reveal(steps.length));
     restart.addEventListener("click", () => reveal(1));
     reveal(1);
   });

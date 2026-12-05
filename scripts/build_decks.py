@@ -14,6 +14,8 @@ from lecture_pages import URL, lecture_pages
 from lesson_activity import activity_markup
 from lesson_view import viewer
 from course_math import (
+    EA_FONT,
+    LATIN_FONT,
     MEASURE,
     display,
     measurement_page,
@@ -21,6 +23,7 @@ from course_math import (
     pieces,
     plain_label,
     prepare,
+    style_run,
 )
 from PIL import Image
 from pptx import Presentation
@@ -33,24 +36,43 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
-INK, RED, PAPER, WHITE = "172126", "B7433F", "F4F7F7", "FFFFFF"
-MUTED, LINE = "637177", "D7E0E2"
-FONT = "Arial Unicode MS"
+INK, PAPER, WHITE = "172126", "F4F7F7", "FFFFFF"
+MUTED, LINE = "55646A", "D7E0E2"
+GOLD, GOLD_SOFT = "C58A17", "FBF1D8"
+ACCENT_CYCLE = (
+    ("B7433F", "FBF0EF"),  # Crimson (T01)
+    ("3268AD", "E5EDF8"),  # Academic Blue (T02)
+    ("087F73", "E2F2EF"),  # Teal
+    ("B97D10", "FBF1D8"),  # Ochre Gold
+    ("465D68", "EAEFF1"),  # Slate
+)
 W, H = 13.6, 8.5
+COMPAT_IMPRESS = False
+
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
 
 
 def color(value):
     return RGBColor.from_string(value)
 
 
-def box(slide, x, y, w, h, shade):
-    shape = slide.shapes.add_shape(
-        MSO_SHAPE.RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h)
-    )
+def box(slide, x, y, w, h, shade, border=None, border_pt=0.75, rounded=False):
+    kind = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
+    shape = slide.shapes.add_shape(kind, Inches(x), Inches(y), Inches(w), Inches(h))
+    if rounded:
+        shape.adjustments[0] = 0.04
     shape.fill.solid()
     shape.fill.fore_color.rgb = color(shade)
-    shape.line.fill.background()
-    shape._element.xpath("./p:style/a:effectRef")[0].set("idx", "0")
+    if border:
+        shape.line.color.rgb = color(border)
+        shape.line.width = Pt(border_pt)
+    else:
+        shape.line.fill.background()
+    effect_refs = shape._element.xpath("./p:style/a:effectRef")
+    if effect_refs:
+        effect_refs[0].set("idx", "0")
+    return shape
 
 
 def width_units(value):
@@ -59,7 +81,7 @@ def width_units(value):
 
 def text_block(slide, x, y, w, h, paragraphs, size, shade=INK, bold=False, link=None):
     if any(r"\(" in t for t in paragraphs):
-        return mixed_block(slide, x, y, w, h, paragraphs, size, shade, bold)
+        return mixed_block(slide, x, y, w, h, paragraphs, size, shade, bold, compat_impress=COMPAT_IMPRESS)
     shape = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     frame = shape.text_frame
     frame.auto_size = MSO_AUTO_SIZE.NONE
@@ -69,22 +91,18 @@ def text_block(slide, x, y, w, h, paragraphs, size, shade=INK, bold=False, link=
         lines = sum(
             max(1, math.ceil(width_units(t) * size / (w * 69))) for t in paragraphs
         )
-        if lines * size * 1.36 + (len(paragraphs) - 1) * size * 0.46 <= h * 72:
+        if lines * size * 1.36 + (len(paragraphs) - 1) * size * 0.45 <= h * 72:
             break
         size -= 1
     for index, value in enumerate(paragraphs):
         p = frame.add_paragraph() if index else frame.paragraphs[0]
-        p.space_after = Pt(size * 0.46 if index + 1 < len(paragraphs) else 0)
-        p.line_spacing = 1.22
+        p.space_after = Pt(size * 0.45 if index + 1 < len(paragraphs) else 0)
+        p.line_spacing = 1.24
         run = p.add_run()
         run.text = value
-        run.font.name, run.font.size, run.font.bold = FONT, Pt(size), bold
+        style_run(run, size, shade, bold)
         if link:
             run.hyperlink.address = link
-        run.font.color.rgb = color(shade)
-        ea = OxmlElement("a:ea")
-        ea.set("typeface", FONT)
-        run._r.get_or_add_rPr().append(ea)
     return shape
 
 
@@ -102,19 +120,151 @@ def natural_height(paragraphs, width, size, bold=False):
     return measurement_page().evaluate(MEASURE, spec)["used"] / 96
 
 
-def chart(slide, data, x, y, w, h):
+def _set_shape_rect(sp, x, y, w, h):
+    xfrm = sp.find(f"{{{P_NS}}}spPr/{{{A_NS}}}xfrm")
+    if xfrm is None:
+        return
+    off = xfrm.find(f"{{{A_NS}}}off")
+    ext = xfrm.find(f"{{{A_NS}}}ext")
+    if off is not None:
+        off.set("x", str(int(Inches(x))))
+        off.set("y", str(int(Inches(y))))
+    if ext is not None:
+        ext.set("cx", str(int(Inches(w))))
+        ext.set("cy", str(int(Inches(h))))
+
+
+def _make_rect_xml(shape_id, name, x, y, w, h, shade):
+    from lxml import etree as ET
+
+    sp = ET.Element(f"{{{P_NS}}}sp")
+    nv = ET.SubElement(sp, f"{{{P_NS}}}nvSpPr")
+    ET.SubElement(nv, f"{{{P_NS}}}cNvPr", id=str(shape_id), name=name)
+    ET.SubElement(nv, f"{{{P_NS}}}cNvSpPr")
+    ET.SubElement(nv, f"{{{P_NS}}}nvPr")
+    spPr = ET.SubElement(sp, f"{{{P_NS}}}spPr")
+    xfrm = ET.SubElement(spPr, f"{{{A_NS}}}xfrm")
+    ET.SubElement(xfrm, f"{{{A_NS}}}off", x=str(int(Inches(x))), y=str(int(Inches(y))))
+    ET.SubElement(xfrm, f"{{{A_NS}}}ext", cx=str(int(Inches(w))), cy=str(int(Inches(h))))
+    prst = ET.SubElement(spPr, f"{{{A_NS}}}prstGeom", prst="rect")
+    ET.SubElement(prst, f"{{{A_NS}}}avLst")
+    fill = ET.SubElement(spPr, f"{{{A_NS}}}solidFill")
+    ET.SubElement(fill, f"{{{A_NS}}}srgbClr", val=shade)
+    ln = ET.SubElement(spPr, f"{{{A_NS}}}ln")
+    ET.SubElement(ln, f"{{{A_NS}}}noFill")
+    return sp
+
+
+def configure_master_chrome(prs, accent):
+    """Put static paper canvas, header/footer bands, and theme fonts on the Slide Master."""
+    from lxml import etree as ET
+
+    # 1. Update theme fonts & accent color so native PowerPoint styles match the lesson.
+    theme_part = None
+    for rel in prs.slide_masters[0].part.rels.values():
+        if "theme" in rel.reltype:
+            theme_part = rel.target_part
+            break
+    if theme_part is not None:
+        theme = ET.fromstring(theme_part.blob)
+        clr = theme.find(f".//{{{A_NS}}}clrScheme")
+        if clr is not None:
+            accent1 = clr.find(f"{{{A_NS}}}accent1/{{{A_NS}}}srgbClr")
+            if accent1 is not None:
+                accent1.set("val", accent)
+        for tag in ("majorFont", "minorFont"):
+            node = theme.find(f".//{{{A_NS}}}fontScheme/{{{A_NS}}}{tag}")
+            if node is None:
+                continue
+            latin = node.find(f"{{{A_NS}}}latin")
+            ea = node.find(f"{{{A_NS}}}ea")
+            if latin is not None:
+                latin.set("typeface", LATIN_FONT)
+            if ea is not None:
+                ea.set("typeface", EA_FONT)
+            for script in node.findall(f"{{{A_NS}}}font"):
+                if script.attrib.get("script") == "Hans":
+                    script.set("typeface", EA_FONT)
+        theme_part._blob = ET.tostring(theme, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+    # 2. Configure Slide Master background and non-editable chrome bands so slides stay clean.
+    master = prs.slide_masters[0]
+    bg = master.background.fill
+    bg.solid()
+    bg.fore_color.rgb = color(PAPER)
+
+    sp_tree = master.shapes._spTree
+    for sp in list(sp_tree.findall(f"{{{P_NS}}}sp")):
+        cnv = sp.find(f"{{{P_NS}}}nvSpPr/{{{P_NS}}}cNvPr")
+        if cnv is not None and cnv.attrib.get("name", "").startswith("CWChrome_"):
+            sp_tree.remove(sp)
+
+    # Place chrome shapes right after grpSpPr so they sit behind master placeholders.
+    chrome_shapes = [
+        (901, "CWChrome_TopBar", 0, 0, W, 0.56, WHITE),
+        (902, "CWChrome_TopRule", 0, 0.55, W, 0.014, LINE),
+        (903, "CWChrome_BookMark", 0.34, 0.14, 0.09, 0.28, accent),
+        (904, "CWChrome_FooterBar", 0, 7.98, W, 0.52, WHITE),
+        (905, "CWChrome_FooterRule", 0, 7.98, W, 0.014, LINE),
+    ]
+    insert_at = 2  # after nvGrpSpPr and grpSpPr
+    for sid, name, cx, cy, cw, ch, shade in chrome_shapes:
+        sp_tree.insert(insert_at, _make_rect_xml(sid, name, cx, cy, cw, ch, shade))
+        insert_at += 1
+
+    # 3. Clean up key layouts so "New Slide" in PowerPoint aligns with the 16:10 grid.
+    layouts = prs.slide_layouts
+    layout_names = {
+        0: "课程 · 问题封面",
+        1: "课程 · 标题与正文",
+        2: "课程 · 章节过渡",
+        3: "课程 · 双栏对比",
+        5: "课程 · 仅标题",
+        6: "课程 · 空白画布",
+    }
+    for idx, label in layout_names.items():
+        if idx < len(layouts):
+            layouts[idx].name = label
+            # Remove legacy hardcoded accent bars in old layout 0/1 to avoid double bars
+            ltree = layouts[idx].shapes._spTree
+            for sp in list(ltree.findall(f"{{{P_NS}}}sp")):
+                cnv = sp.find(f"{{{P_NS}}}nvSpPr/{{{P_NS}}}cNvPr")
+                if cnv is not None and cnv.attrib.get("name") in {"页脚分隔线", "章节标记"}:
+                    ltree.remove(sp)
+            # Align title/body placeholders to 13.6 x 8.5 safe area
+            for sp in ltree.findall(f"{{{P_NS}}}sp"):
+                ph = sp.find(f"{{{P_NS}}}nvSpPr/{{{P_NS}}}nvPr/{{{P_NS}}}ph")
+                if ph is None:
+                    continue
+                ptype = ph.attrib.get("type", "")
+                if idx == 0 and ptype == "ctrTitle":
+                    _set_shape_rect(sp, 0.64, 1.85, 6.7, 2.0)
+                elif idx == 0 and ptype == "subTitle":
+                    _set_shape_rect(sp, 0.64, 4.05, 6.7, 1.5)
+                elif idx == 1 and ptype == "title":
+                    _set_shape_rect(sp, 0.56, 1.05, 12.48, 0.85)
+                elif idx == 1 and ptype == "":
+                    _set_shape_rect(sp, 0.56, 2.05, 12.48, 5.55)
+                elif ptype == "dt":
+                    _set_shape_rect(sp, 0.34, 8.08, 3.0, 0.32)
+                elif ptype == "ftr":
+                    _set_shape_rect(sp, 3.5, 8.08, 7.6, 0.32)
+                elif ptype == "sldNum":
+                    _set_shape_rect(sp, 11.9, 8.08, 1.35, 0.32)
+
+
+def chart(slide, data, x, y, w, h, accent):
     xy = XyChartData()
     series = xy.add_series(plain_label(data["y"]))
     for px, py in data["points"]:
         series.add_data_point(px, py)
-    # Office chart title runs cannot carry an editable OMML expression. Reserve
-    # an ordinary slide-math textbox below the graph for each such axis.
+    # Office chart title runs cannot carry an editable OMML expression.
     math_labels = [
         f"{direction}　{data[key]}"
         for key, direction in (("x", "横轴"), ("y", "纵轴"))
         if any(is_math for is_math, _ in pieces(data[key]))
     ]
-    label_h = min(0.75, natural_height(math_labels, w, 12)) if math_labels else 0
+    label_h = min(0.75, natural_height(math_labels, w, 13)) if math_labels else 0
     obj = slide.shapes.add_chart(
         XL_CHART_TYPE.XY_SCATTER_LINES,
         Inches(x),
@@ -127,29 +277,30 @@ def chart(slide, data, x, y, w, h):
     chart_style = OxmlElement("c:spPr")
     chart_style.append(OxmlElement("a:noFill"))
     obj._chartSpace.insert_element_before(chart_style, "c:txPr", "c:externalData")
-    obj.font.name, obj.font.size, obj.font.color.rgb = FONT, Pt(11), color(MUTED)
+    obj.font.name, obj.font.size, obj.font.color.rgb = EA_FONT, Pt(13), color(MUTED)
     for axis, label in ((obj.category_axis, data["x"]), (obj.value_axis, data["y"])):
         axis.has_title = not any(is_math for is_math, _ in pieces(label))
-        axis.format.line.color.rgb = color("B7C4C7")
-        axis.tick_labels.font.size = Pt(10)
+        axis.format.line.color.rgb = color("A8B7BB")
+        axis.tick_labels.font.size = Pt(12)
         if axis.has_title:
             axis.axis_title.text_frame.text = label
-            axis.axis_title.text_frame.paragraphs[0].font.size = Pt(11)
+            axis.axis_title.text_frame.paragraphs[0].font.size = Pt(13)
+            axis.axis_title.text_frame.paragraphs[0].font.name = EA_FONT
     for axis in (obj.category_axis, obj.value_axis):
         axis.has_major_gridlines = True
         axis.major_gridlines.format.line.color.rgb = color("DCE4E5")
         axis.major_gridlines.format.line.width = Pt(0.6)
     line = obj.series[0]
     line.smooth = False
-    line.format.line.color.rgb = color(RED)
-    line.format.line.width = Pt(2.4)
+    line.format.line.color.rgb = color(accent)
+    line.format.line.width = Pt(2.6)
     line.marker.style = XL_MARKER_STYLE.CIRCLE
-    line.marker.size = 4
+    line.marker.size = 5
     line.marker.format.fill.solid()
-    line.marker.format.fill.fore_color.rgb = color(RED)
-    line.marker.format.line.color.rgb = color(RED)
+    line.marker.format.fill.fore_color.rgb = color(accent)
+    line.marker.format.line.color.rgb = color(WHITE)
     if math_labels:
-        text_block(slide, x, y + h - label_h, w, label_h, math_labels, 12, MUTED)
+        text_block(slide, x, y + h - label_h, w, label_h, math_labels, 13, MUTED)
 
 
 def sample_table(slide, data, x, y, w):
@@ -157,137 +308,127 @@ def sample_table(slide, data, x, y, w):
     if not points:
         return
     indices = sorted({0, len(points) // 2, len(points) - 1})
-    # The complete series remains editable in the adjacent chart workbook.
     rows = [[plain_label(data["x"]), plain_label(data["y"])]] + [
         [f"{v:.5g}" for v in points[i]] for i in indices
     ]
     table = slide.shapes.add_table(
-        len(rows), 2, Inches(x), Inches(y), Inches(w), Inches(0.32 * len(rows))
+        len(rows), 2, Inches(x), Inches(y), Inches(w), Inches(0.35 * len(rows))
     ).table
     for i, values in enumerate(rows):
         for j, value in enumerate(values):
             cell = table.cell(i, j)
-            cell.margin_top = cell.margin_bottom = Inches(0.02)
-            cell.margin_left = cell.margin_right = Inches(0.08)
+            cell.margin_top = cell.margin_bottom = Inches(0.03)
+            cell.margin_left = cell.margin_right = Inches(0.10)
             cell.fill.solid()
             cell.fill.fore_color.rgb = color("EAF0F1" if i == 0 else WHITE)
             cell.text = value
             p = cell.text_frame.paragraphs[0]
-            p.font.name, p.font.size, p.font.bold = FONT, Pt(11), i == 0
-            p.font.color.rgb = color(INK)
+            style_run(p.runs[0], 13, INK, i == 0)
             p.space_before = p.space_after = Pt(0)
 
 
-def slide_chrome(slide, course, lesson, number, total, section):
-    bg = slide.background.fill
-    bg.solid()
-    bg.fore_color.rgb = color(PAPER)
-    box(slide, 0, 0, W, 0.55, WHITE)
-    box(slide, 0, 0.54, W, 0.012, LINE)
-    box(slide, 0, 0.54, W * number / total, 0.024, RED)
-    box(slide, 0.32, 0.13, 0.07, 0.28, RED)
-    course_width = min(5.8, max(1.1, width_units(course["title"]) * 0.184 + 0.20))
-    text_block(slide, 0.48, 0.11, course_width, 0.34, [course["title"]], 13, INK, True)
+def slide_chrome(slide, course, lesson, number, total, section, accent):
+    # Static header/footer bands live on the Slide Master; only dynamic progress & text go per slide.
+    box(slide, 0, 0.545, W * number / total, 0.03, accent)
+    course_width = min(5.4, max(1.2, width_units(course["title"]) * 0.19 + 0.22))
+    text_block(slide, 0.52, 0.13, course_width, 0.34, [course["title"]], 14, INK, True)
     text_block(
         slide,
-        0.52 + course_width,
-        0.12,
+        0.58 + course_width,
+        0.14,
         W - course_width - 1.0,
         0.34,
         [plain_label(lesson["title"])],
-        12,
+        13,
         MUTED,
     )
-    box(slide, 0, 8.00, W, 0.50, WHITE)
-    box(slide, 0, 8.00, W, 0.012, LINE)
-    text_block(slide, 0.34, 8.10, 11.65, 0.28, [plain_label(section)], 10, MUTED)
+    text_block(slide, 0.36, 8.10, 11.4, 0.30, [plain_label(section)], 12, MUTED)
     text_block(
-        slide, 12.1, 8.10, 1.10, 0.28, [f"{number:02d} / {total:02d}"], 11, MUTED, True
+        slide, 11.95, 8.10, 1.30, 0.30, [f"{number:02d} / {total:02d}"], 12, MUTED, True
     )
 
 
-def section_heading(slide, section, title, top, title_h):
-    box(slide, 0.52, top + 0.11, 0.38, 0.035, RED)
-    text_block(slide, 1.00, top, 11.88, 0.32, [section], 13, MUTED, True)
-    text_block(slide, 0.52, top + 0.40, 12.50, title_h, [title], 32, INK, True)
+def section_heading(slide, section, title, top, title_h, accent):
+    box(slide, 0.56, top + 0.12, 0.42, 0.04, accent)
+    text_block(slide, 1.08, top, 11.80, 0.34, [section], 14, MUTED, True)
+    text_block(slide, 0.56, top + 0.40, 12.48, title_h, [title], 32, INK, True)
 
 
-def cover_page(slide, page, cover, ordinal):
+def cover_page(slide, page, cover, ordinal, course, accent):
     title = page["title"]
-    title_h = min(2.22, max(0.88, natural_height([title], 6.8, 39, True)))
-    body_h = min(1.60, max(0.50, natural_height(page["body"], 6.7, 20)))
-    block_h = 0.50 + title_h + 0.22 + body_h + 1.05
-    top = 0.64 + (7.26 - block_h) / 2
+    title_h = min(2.25, max(0.90, natural_height([title], 6.55, 38, True)))
+    body_h = min(1.55, max(0.50, natural_height(page["body"], 6.45, 20)))
+    block_h = 0.52 + title_h + 0.24 + body_h + 1.15
+    top = 0.72 + (7.10 - block_h) / 2
     text_block(
         slide,
         0.64,
         top,
-        6.80,
-        0.34,
+        6.60,
+        0.36,
         [f"第 {ordinal} 讲　·　" + page["section"]],
-        14,
-        RED,
+        15,
+        accent,
         True,
     )
-    text_block(slide, 0.64, top + 0.48, 6.80, title_h, [title], 39, INK, True)
-    body_top = top + 0.52 + title_h
-    text_block(slide, 0.65, body_top, 6.70, body_h + 0.10, page["body"], 20, "3F4D52")
-    meta = body_top + body_h + 0.27
-    box(slide, 0.65, meta, 6.52, 0.012, LINE)
-    text_block(slide, 0.65, meta + 0.16, 0.65, 0.32, ["教材"], 13, INK, True)
-    text_block(slide, 1.36, meta + 0.15, 5.86, 0.80, [page["book"]], 14, MUTED)
+    text_block(slide, 0.64, top + 0.48, 6.60, title_h, [title], 38, INK, True)
+    body_top = top + 0.54 + title_h
+    text_block(slide, 0.64, body_top, 6.50, body_h + 0.12, page["body"], 20, "3C4B52")
+    meta = body_top + body_h + 0.28
+    box(slide, 0.64, meta, 6.45, 0.015, LINE)
+    creators = "、".join(c["name"] for c in course.get("creators", []))
+    text_block(slide, 0.64, meta + 0.16, 0.75, 0.32, ["教材"], 13, INK, True)
+    text_block(slide, 1.42, meta + 0.15, 5.70, 0.62, [page["book"]], 14, MUTED)
+    if creators:
+        text_block(slide, 0.64, meta + 0.74, 0.95, 0.32, ["课程团队"], 13, INK, True)
+        text_block(slide, 1.62, meta + 0.73, 5.45, 0.34, [creators], 14, MUTED)
+
     hero = page.get("hero")
+    # Clean framed visual card on the right half
+    box(slide, 7.45, 1.55, 5.55, 5.30, WHITE, border=LINE, border_pt=0.75, rounded=True)
+    box(slide, 7.45, 1.55, 5.55, 0.06, accent)
     if hero and hero.get("points"):
-        chart(slide, hero, 7.58, 2.00, 5.40, 3.73)
         if hero.get("title"):
-            text_block(slide, 7.75, 5.85, 5.02, 0.70, [hero["title"]], 14, MUTED)
+            text_block(slide, 7.70, 1.78, 5.05, 0.42, [hero["title"]], 15, accent, True)
+        chart(slide, hero, 7.62, 2.24, 5.20, 4.35, accent)
     else:
         with Image.open(cover) as img:
-            scale = min(5.24 / img.width, 3.86 / img.height)
+            scale = min(5.10 / img.width, 4.40 / img.height)
             w, h = img.width * scale, img.height * scale
         slide.shapes.add_picture(
             str(cover),
-            Inches(10.32 - w / 2),
-            Inches(4.18 - h / 2),
+            Inches(10.22 - w / 2),
+            Inches(4.22 - h / 2),
             width=Inches(w),
             height=Inches(h),
         )
 
 
-def band(slide, x, y, w, h, paragraphs, size, equation=False):
-    # Impress renders native OMML glyphs in black even when Office color is set.
-    # A light writing surface keeps radicals and fraction rules visible in both.
-    box(slide, x, y, w, h, WHITE if equation else "F7EAE8")
-    box(slide, x, y, 0.07, h, RED)
+def band(slide, x, y, w, h, paragraphs, size, accent, equation=False):
+    # Clean light card matching numerical-methods T01/T02 formula & callout styles.
     if equation:
-        label_w = 1.02
-        box(slide, x + 0.07, y, label_w, h, "202A2E")
+        box(slide, x, y, w, h, WHITE, border=LINE, border_pt=0.75)
+        box(slide, x, y, 0.08, h, accent)
+        text_block(slide, x + 0.28, y + 0.12, w - 0.50, h - 0.24, paragraphs, size, INK)
+    else:
+        box(slide, x, y, w, h, GOLD_SOFT)
+        box(slide, x, y, 0.08, h, GOLD)
+        label_w = 0.85
+        text_block(slide, x + 0.24, y + 0.14, label_w, 0.36, ["要点"], 15, INK, True)
         text_block(
             slide,
-            x + 0.22,
-            y + (h - 0.34) / 2,
-            label_w - 0.22,
-            0.34,
-            ["公式"],
-            15,
-            WHITE,
-            True,
+            x + 0.24 + label_w,
+            y + 0.13,
+            w - 0.48 - label_w,
+            h - 0.26,
+            paragraphs,
+            size,
+            "4F3A0C",
         )
-    else:
-        label_w = 0
-    text_block(
-        slide,
-        x + 0.24 + label_w,
-        y + 0.12,
-        w - 0.49 - label_w,
-        h - 0.24,
-        paragraphs,
-        size,
-        INK,
-    )
 
 
 def make_deck(path, course, lesson, content, book, cover, ordinal):
+    accent, _ = ACCENT_CYCLE[(ordinal - 1) % len(ACCENT_CYCLE)]
     prs = Presentation(ASSETS / "lecture-template.pptx")
     for item in list(prs.slides._sldIdLst):
         prs.part.drop_rel(item.rId)
@@ -296,14 +437,16 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
     prs._element.sldSz.set("type", "custom")
     prs.core_properties.title = lesson["title"]
     prs.core_properties.author = "、".join(p["name"] for p in course["creators"])
+    configure_master_chrome(prs, accent)
+
     pages = lecture_pages(course, lesson, content, book)
     for number, page in enumerate(pages, 1):
         slide = prs.slides.add_slide(prs.slide_layouts[6])
-        slide_chrome(slide, course, lesson, number, len(pages), page["section"])
+        slide_chrome(slide, course, lesson, number, len(pages), page["section"], accent)
         if page["layout"] == "cover":
-            cover_page(slide, page, cover, ordinal)
+            cover_page(slide, page, cover, ordinal, course, accent)
         else:
-            teaching_page(slide, page, content["checkpoint"])
+            teaching_page(slide, page, content["checkpoint"], accent)
         notes = [page.get("notes", ""), *page.get("links", [])]
         if any(notes):
             slide.notes_slide.notes_text_frame.text = "\n".join(filter(None, notes))
@@ -311,46 +454,50 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
     return pages
 
 
-def teaching_page(slide, page, checkpoint):
+def teaching_page(slide, page, checkpoint, accent):
     kind = page["layout"]
     diagram, eq = page.get("diagram"), page.get("equation")
     panels, steps = page.get("panels", []), page.get("steps", [])
     body = list(page["body"])
     if panels and (diagram or steps):
-        # A mixed page keeps its panel text beside the chart or above the proof.
         body.extend(p["title"] + "　" + p["text"] for p in panels)
         panels = []
-    # A closing paragraph on a prose page occupies the same takeaway strip as in T01.
+
     callout = []
     if kind == "checkpoint":
         callout = [checkpoint["prompt"] + "（" + checkpoint["unit"] + "）"]
-    elif kind in {"experiment", "text"} and len(body) > 1:
+    elif kind in {"experiment", "text", "comparison"} and not eq and len(body) > 1:
         callout = [body.pop()]
-    x, width = 0.52, 12.55
-    narrative_w = 6.72 if diagram else width
-    title_h = min(1.04, max(0.57, natural_height([page["title"]], width, 32, True)))
+
+    x, width = 0.56, 12.48
+    narrative_w = 6.42 if diagram else width
+    title_h = min(1.02, max(0.56, natural_height([page["title"]], width, 32, True)))
     header_h = 0.40 + title_h + 0.18
     footer_h = 0.54 if page.get("links") else 0
     if eq:
         footer_h = min(
-            2.14, max(0.77, natural_height([display(eq)], width - 1.54, 22) + 0.24)
+            1.95, max(0.76, natural_height([display(eq)], width - 0.60, 22) + 0.26)
         )
     elif callout:
         footer_h = min(
-            2.18, max(0.72, natural_height(callout, width - 0.52, 20) + 0.24)
+            1.85, max(0.72, natural_height(callout, width - 1.35, 19) + 0.26)
         )
-    gap = 0.18 if footer_h else 0
-    remaining = 7.16 - header_h - gap - footer_h
+    gap = 0.20 if footer_h else 0
+    remaining = 7.08 - header_h - gap - footer_h
+
     if panels:
-        panel_w = width / len(panels) - 0.36
+        panel_gap = 0.24
+        panel_w = (width - panel_gap * (len(panels) - 1)) / len(panels) - 0.44
         panel_h = max(
-            natural_height([p["title"]], panel_w, 19, True)
+            0.34
+            + natural_height([p["title"]], panel_w, 19, True)
             + natural_height([p["text"]], panel_w, 17)
-            + 0.33
+            + 0.46
             for p in panels
         )
     else:
         panel_h = 0
+
     if eq and callout:
         body.extend(callout)
     narrative = body.copy()
@@ -358,75 +505,68 @@ def teaching_page(slide, page, checkpoint):
         narrative.append(step["label"] + "　" + step["text"])
         if step.get("equation"):
             narrative.append(display(step["equation"]))
-    text_h = natural_height(narrative, narrative_w - 0.36, 22)
-    natural = max(text_h + 0.32, 4.06 if diagram else 0) + panel_h
-    content_h = min(remaining, max(1.10, natural))
-    top = 0.72 + (remaining - content_h) / 2
-    section_heading(slide, page["section"], page["title"], top, title_h)
+    text_h = natural_height(narrative, narrative_w - 0.36, 21)
+    natural = max(text_h + 0.36, 4.30 if diagram else 0) + panel_h
+    content_h = min(remaining, max(1.20, natural))
+    top = 0.76 + (remaining - content_h) / 2
+    section_heading(slide, page["section"], page["title"], top, title_h, accent)
     y = top + header_h
+
     if panels:
-        # Keep all authored prose even when a page combines an introduction with panels.
-        panel_h = min(panel_h, content_h * 0.82) if body else content_h
+        panel_h = min(panel_h, content_h * 0.80) if body else content_h
         body_h = content_h - panel_h
         if body:
-            text_block(slide, x, y, width, max(0.28, body_h - 0.12), body, 20)
+            text_block(slide, x, y, width, max(0.32, body_h - 0.14), body, 20)
         py = y + body_h
-        box(slide, x, py, width, 0.015, LINE)
-        box(slide, x, py + panel_h - 0.02, width, 0.015, LINE)
+        panel_gap = 0.24
+        card_w = (width - panel_gap * (len(panels) - 1)) / len(panels)
         for idx, panel in enumerate(panels):
-            px = x + idx * width / len(panels)
-            if idx:
-                box(slide, px, py, 0.015, panel_h, LINE)
-            head_h = min(
-                panel_h * 0.42, natural_height([panel["title"]], panel_w, 19, True)
-            )
+            px = x + idx * (card_w + panel_gap)
+            box(slide, px, py, card_w, panel_h, WHITE, border=LINE, border_pt=0.75, rounded=True)
+            box(slide, px, py, card_w, 0.06, accent)
+            text_block(slide, px + 0.22, py + 0.16, card_w - 0.44, 0.28, [f"{idx + 1:02d}"], 12, accent, True)
+            head_h = min(panel_h * 0.38, natural_height([panel["title"]], card_w - 0.44, 19, True))
+            text_block(slide, px + 0.22, py + 0.44, card_w - 0.44, head_h, [panel["title"]], 19, INK, True)
             text_block(
                 slide,
-                px + 0.12,
-                py + 0.12,
-                panel_w,
-                head_h,
-                [panel["title"]],
-                19,
-                RED,
-                True,
-            )
-            text_block(
-                slide,
-                px + 0.12,
-                py + 0.20 + head_h,
-                panel_w,
-                max(0.29, panel_h - head_h - 0.30),
+                px + 0.22,
+                py + 0.52 + head_h,
+                card_w - 0.44,
+                max(0.32, panel_h - head_h - 0.68),
                 [panel["text"]],
                 17,
-                INK,
+                "3A4A51",
             )
     elif diagram:
         text_block(
-            slide, x, y + 0.07, narrative_w - 0.14, content_h - 0.12, narrative, 21
+            slide, x, y + 0.08, narrative_w - 0.18, content_h - 0.12, narrative, 20
         )
-        cx, cw = 7.50, 5.48
-        box(slide, cx - 0.08, y, 0.014, content_h, LINE)
-        table_h = 0.32 * (min(3, len(diagram["points"])) + 1)
-        chart(slide, diagram, cx, y, cw, max(1.50, content_h - table_h - 0.18))
-        sample_table(slide, diagram, cx + 0.10, y + content_h - table_h, cw - 0.20)
+        cx, cw = 7.22, 5.82
+        box(slide, cx, y, cw, content_h, WHITE, border=LINE, border_pt=0.75, rounded=True)
+        box(slide, cx, y, cw, 0.05, accent)
+        table_h = 0.35 * (min(3, len(diagram["points"])) + 1)
+        chart(slide, diagram, cx + 0.14, y + 0.12, cw - 0.28, max(1.60, content_h - table_h - 0.30), accent)
+        sample_table(slide, diagram, cx + 0.16, y + content_h - table_h - 0.10, cw - 0.32)
     elif steps:
         intro_h = (
-            min(natural_height(body, width, 20) + 0.12, content_h * 0.42) if body else 0
+            min(natural_height(body, width, 20) + 0.14, content_h * 0.38) if body else 0
         )
         if body:
             text_block(slide, x, y, width, intro_h, body, 20)
-        draw_steps(slide, steps, x, y + intro_h, width, content_h - intro_h)
+        draw_steps(slide, steps, x, y + intro_h, width, content_h - intro_h, accent)
     elif kind == "reading":
-        text_block(slide, x, y, width, content_h - 0.05, body, 21, INK)
+        box(slide, x, y, width, content_h, WHITE, border=LINE, border_pt=0.75, rounded=True)
+        box(slide, x, y, 0.07, content_h, accent)
+        text_block(slide, x + 0.28, y + 0.20, width - 0.52, content_h - 0.36, body, 20, INK)
     else:
-        box(slide, x, y, width, 0.016, LINE)
-        text_block(slide, x, y + 0.16, width - 0.15, content_h - 0.21, body, 22, INK)
+        box(slide, x, y, width, content_h, WHITE, border=LINE, border_pt=0.75, rounded=True)
+        text_block(slide, x + 0.28, y + 0.22, width - 0.56, content_h - 0.40, body, 21, INK)
+
     after = y + content_h + gap
     if eq:
-        band(slide, x, after, width, footer_h, [display(eq)], 22, equation=True)
+        band(slide, x, after, width, footer_h, [display(eq)], 22, accent, equation=True)
     elif callout:
-        band(slide, x, after, width, footer_h, callout, 20)
+        band(slide, x, after, width, footer_h, callout, 19, accent)
     elif page.get("links"):
         links = page["links"]
         cell = width / len(links)
@@ -439,53 +579,61 @@ def teaching_page(slide, page, checkpoint):
                 0.50,
                 [f"教材来源 {i + 1} ↗"],
                 15,
-                RED,
+                accent,
                 True,
                 link,
             )
 
 
-def draw_steps(slide, steps, x, y, width, height):
-    label_w = 2.30
+def draw_steps(slide, steps, x, y, width, height, accent):
+    box(slide, x, y, width, height, WHITE, border=LINE, border_pt=0.75, rounded=True)
+    pad_x, pad_y = 0.26, 0.10
+    inner_w = width - pad_x * 2
+    inner_h = height - pad_y * 2
+    label_w = 2.40
     values = [
         [s["text"], *([display(s["equation"])] if s.get("equation") else [])]
         for s in steps
     ]
     weights = [
         max(
-            natural_height([s["label"]], label_w, 15, True),
-            natural_height(lines, width - label_w - 0.40, 18),
+            natural_height([f"01  {s['label']}"], label_w, 15, True),
+            natural_height(lines, inner_w - label_w - 0.35, 18),
         )
-        + 0.13
+        + 0.16
         for s, lines in zip(steps, values)
     ]
-    for step, lines, weight in zip(steps, values, weights):
-        row_h = height * weight / sum(weights)
-        box(slide, x, y, width, 0.014, LINE)
+    cy = y + pad_y
+    for idx, (step, lines, weight) in enumerate(zip(steps, values, weights), 1):
+        row_h = inner_h * weight / sum(weights)
+        if idx > 1:
+            box(slide, x + pad_x, cy, inner_w, 0.012, LINE)
         text_block(
             slide,
-            x + 0.03,
-            y + 0.055,
+            x + pad_x,
+            cy + 0.08,
             label_w,
-            row_h - 0.075,
-            [step["label"]],
+            row_h - 0.10,
+            [f"{idx:02d}  {step['label']}"],
             15,
-            RED,
+            accent,
             True,
         )
         text_block(
             slide,
-            x + label_w + 0.25,
-            y + 0.035,
-            width - label_w - 0.30,
-            row_h - 0.055,
+            x + pad_x + label_w + 0.24,
+            cy + 0.06,
+            inner_w - label_w - 0.28,
+            row_h - 0.09,
             lines,
             18,
         )
-        y += row_h
+        cy += row_h
 
 
-def build(root):
+def build(root, compat_impress=False):
+    global COMPAT_IMPRESS
+    COMPAT_IMPRESS = compat_impress
     course_path = root / "course.json"
     course = json.loads(course_path.read_text())
     source = json.loads((root / "slides.json").read_text())
@@ -493,8 +641,6 @@ def build(root):
     lessons = [item for item in course["lessons"] if item["status"] == "published"]
     if set(source["lessons"]) != {item["id"] for item in lessons}:
         raise ValueError("slides.json must match published lesson IDs")
-    # An existing course may predate textbook maps. Check every supplied map
-    # before writing the first generated file so a bad title cannot misdirect a link.
     page_numbers = {}
     for lesson_id, content in source["lessons"].items():
         titles = [page["title"] for page in content["slides"]]
@@ -550,7 +696,6 @@ def build(root):
         cover = root / next(i["path"] for i in course["images"] if i["role"] == "cover")
         deck = folder / (lesson["id"] + ".pptx")
         pages = make_deck(deck, course, lesson, content, book, cover, ordinal)
-        # Remove only images produced by the previous raster viewer.
         legacy = folder / "slides"
         if legacy.is_dir() and all(
             re.fullmatch(r"[0-9]+\.webp", f.name) for f in legacy.iterdir()
@@ -662,5 +807,10 @@ def build(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("course", type=Path)
+    parser.add_argument(
+        "--compat-impress",
+        action="store_true",
+        help="Split inline-math paragraphs into measured textboxes for LibreOffice Impress compatibility",
+    )
     args = parser.parse_args()
-    build(args.course.resolve())
+    build(args.course.resolve(), compat_impress=args.compat_impress)

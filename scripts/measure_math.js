@@ -1,6 +1,6 @@
 ({paragraphs,width,height,size,color,bold}) => {
   const box=document.querySelector("main");
-  box.style.cssText="position:absolute;top:0;left:0;font-family:'Arial Unicode MS','Hiragino Sans GB',sans-serif;line-height:1.48;overflow-wrap:anywhere;word-break:normal";
+  box.style.cssText="position:absolute;top:0;left:0;font-family:'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Arial Unicode MS',sans-serif;line-height:1.48;overflow-wrap:anywhere;word-break:normal";
   box.style.width=width+"px";box.style.color=color;box.style.fontWeight=bold?"bold":"normal";
   box.replaceChildren();
   paragraphs.forEach((parts,index)=>{
