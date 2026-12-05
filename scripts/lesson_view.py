@@ -148,13 +148,31 @@ def viewer(
         section = page.get("section") or ("教材阅读" if i == len(pages) else f"第 {ordinal} 讲")
         title = escape(page["title"])
         plain_title = plain_label(page["title"])
-        options.append(f'<option value="{i}">{i:02d}　{escape(plain_title)}</option>')
+        prefix_tag = ""
+        if layout == "theorem":
+            prefix_tag = "【定理】"
+        elif layout == "definition":
+            prefix_tag = "【定义】"
+        elif layout == "proof":
+            prefix_tag = "【证明】"
+        elif layout == "derivation":
+            prefix_tag = "【推导】"
+        elif layout == "section":
+            prefix_tag = "▸ "
+        options.append(f'<option value="{i}">{i:02d}　{prefix_tag}{escape(plain_title)}</option>')
 
+        thumb_badge = (
+            '<span class="thumb-tag thumb-tag--thm">定理</span>' if layout == "theorem"
+            else '<span class="thumb-tag thumb-tag--def">定义</span>' if layout == "definition"
+            else '<span class="thumb-tag thumb-tag--prf">证明</span>' if layout == "proof"
+            else '<span class="thumb-tag thumb-tag--drv">推导</span>' if layout == "derivation"
+            else ""
+        )
         thumbnails.append(
-            f'<button type="button" class="thumbnail{" is-section" if layout == "section" else ""}" data-jump="{i}" aria-label="第 {i} 页　{escape(plain_title)}">'
-            f'<span class="thumb-folio">{i:02d}　{escape(plain_label(section))}</span>'
+            f'<button type="button" class="thumbnail{" is-section" if layout == "section" else ""}" data-jump="{i}" aria-label="第 {i} 页　{prefix_tag}{escape(plain_title)}">'
+            f'<span class="thumb-folio">{i:02d}　{escape(plain_label(section))}{thumb_badge}</span>'
             f"<strong>{title}</strong>"
-            f'<span class="thumb-text">{escape(plain_label(next(iter(page["body"]), "")))}</span></button>'
+            f'<span class="thumb-text">{escape(plain_label(next(iter(page["body"]), "") or (page.get("theorem") or page.get("definition") or {}).get("name", "")))}</span></button>'
         )
 
         # 1. Dark Section Divider slide (numerical-methods .section-slide)
@@ -439,17 +457,30 @@ def viewer(
                 f"{callout_html}"
             )
 
+        kicker_suffix = (
+            " · 核心定理" if layout == "theorem"
+            else " · 严格定义" if layout == "definition"
+            else " · 定理证明" if layout == "proof"
+            else " · 逐步推导" if layout == "derivation"
+            else ""
+        )
         sections.append(
             f'<section class="slide" data-page="{i}" data-role="{escape(role)}" data-layout="{escape(layout)}" '
             f'data-topic="{escape(plain_title)}" aria-labelledby="title-{i}" hidden>'
             f'<div class="slide__content">'
-            f'<div class="slide-number">{i:02d} · {escape(section)}</div>'
+            f'<div class="slide-number">{i:02d} · {escape(section)}{kicker_suffix}</div>'
             f'<h2 id="title-{i}">{title}</h2>'
             f"{content_html}"
             f"</div></section>"
         )
 
     shortcuts = []
+    first_thm = next((n for n, page in enumerate(pages, 1) if page.get("layout") in {"theorem", "definition"}), None)
+    if first_thm is not None:
+        shortcuts.append(f'<a href="#{first_thm}">核心定理</a>')
+    first_prf = next((n for n, page in enumerate(pages, 1) if page.get("layout") in {"proof", "derivation"}), None)
+    if first_prf is not None:
+        shortcuts.append(f'<a href="#{first_prf}">证明与推导</a>')
     for role_key, label in [("activity", "课堂实验"), ("question", "随堂自测")]:
         first = next((n for n, page in enumerate(pages, 1) if page.get("role") == role_key), None)
         if first is not None:
