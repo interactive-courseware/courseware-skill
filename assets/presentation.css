@@ -876,14 +876,18 @@ th { background: #eaf0f1; font-weight: 700; color: #3d4d54; }
   .math { font-size: 24px; padding: 18px 24px; }
   .theorem-box .math, .definition-box .math, .panel .math { font-size: 20px; padding: 14px 18px; }
   .callout, .result-strip { font-size: 19px; padding: 18px 24px; }
-  .equation-stage { padding: 18px 32px; }
-  .equation-line { padding: 12px 0; }
-  .equation-line .step-head { font-size: 18px; }
-  .equation-line .step-desc { font-size: 16px; }
-  .equation-line .step-formula { font-size: 20px; padding: 8px 14px; margin-top: 6px; }
-  .derivation-actions { margin-top: 12px; }
-  .derivation-actions button { min-height: 42px; padding: 0 18px; font-size: 15px; }
-  .step-progress { min-height: 42px; }
+  .equation-stage { padding: 14px 28px; }
+  .equation-stage ol { width: min(100%, 1080px); }
+  .equation-line { padding: 9px 0; }
+  .equation-line .step-head { font-size: 16px; margin-bottom: 2px; }
+  .equation-line .step-desc { font-size: 15px; line-height: 1.45; }
+  .equation-line .step-formula { font-size: 19px; padding: 6px 14px; margin-top: 5px; }
+  .derivation-actions { margin-top: 10px; }
+  .derivation-actions button { min-height: 38px; padding: 0 16px; font-size: 14px; }
+  .step-progress { min-height: 38px; }
+  .slide[data-layout="proof"] h2 { font-size: 38px; margin-bottom: 14px; }
+  .slide[data-layout="proof"] .slide-number { margin-bottom: 10px; }
+  .slide[data-layout="proof"] .result-strip { margin-top: 10px; padding: 12px 20px; font-size: 16px; }
   .workbench canvas, .data-plot canvas { height: 270px; }
 }
 
