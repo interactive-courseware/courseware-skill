@@ -11,6 +11,12 @@ def page_layout(page):
         return "experiment"
     if page.get("role") == "question":
         return "checkpoint"
+    if page.get("theorem"):
+        return "theorem"
+    if page.get("definition"):
+        return "definition"
+    if page.get("proof"):
+        return "proof"
     for field, layout in (
         ("panels", "comparison"),
         ("steps", "derivation"),

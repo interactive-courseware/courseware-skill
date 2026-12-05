@@ -28,7 +28,7 @@ def formulas(obj, field=None):
         for value in obj:
             yield from formulas(value, field)
     elif isinstance(obj, str):
-        if field == "equation":
+        if field in {"equation", "corollary"}:
             yield obj
         else:
             yield from INLINE.findall(obj)

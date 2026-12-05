@@ -251,7 +251,81 @@ def viewer(
             callout_text = body_list.pop()
 
         content_html = ""
-        if role == "activity":
+        if page.get("theorem") or page.get("definition"):
+            is_thm = bool(page.get("theorem"))
+            box_data = page["theorem"] if is_thm else page["definition"]
+            box_cls = "theorem-box" if is_thm else "definition-box"
+            badge_text = "定理" if is_thm else "定义"
+            stmt_eq = (
+                f'<p class="math">{escape(display(box_data["equation"]))}</p>'
+                if box_data.get("equation")
+                else (f'<p class="math">{escape(display(eq))}</p>' if eq else "")
+            )
+            left_box = (
+                f'<article class="{box_cls}">'
+                f'<span class="box-kicker">{badge_text}</span>'
+                f'<h3>{escape(box_data["name"])}</h3>'
+                f'<div class="prose">{paragraphs([box_data["statement"], *body_list])}</div>'
+                f"{stmt_eq}</article>"
+            )
+            conds = box_data.get("conditions") or []
+            cor_eq = (
+                f'<p class="math math--compact">{escape(display(box_data["corollary"]))}</p>'
+                if box_data.get("corollary")
+                else ""
+            )
+            if conds:
+                cond_title = box_data.get("conditions_title") or ("成立条件与推论" if is_thm else "关键要点与判据")
+                list_cls = "condition-list" if is_thm else "step-list"
+                cond_items = "".join(f"<li><span>{escape(c)}</span></li>" for c in conds)
+                right_box = (
+                    '<article class="panel">'
+                    f'<h3>{escape(cond_title)}</h3>'
+                    f'<ul class="{list_cls}">{cond_items}</ul>'
+                    f"{cor_eq}</article>"
+                )
+                content_html = f'<div class="two-column two-column--equal">{left_box}{right_box}</div>'
+            else:
+                content_html = left_box
+            if box_data.get("remark"):
+                content_html += f'<div class="result-strip"><strong>说明</strong><span>{escape(box_data["remark"])}</span></div>'
+            content_html += notes_html
+        elif page.get("proof"):
+            proof = page["proof"]
+            intro_html = f'<div class="prose slide-intro">{paragraphs(body_list)}</div>' if body_list else ""
+            if isinstance(proof, dict):
+                proof_steps = proof.get("steps", [])
+                qed_text = proof.get("qed", "")
+                proof_mode = proof.get("mode", "flow")
+            else:
+                proof_steps = proof
+                qed_text = ""
+                proof_mode = "flow"
+            if proof_mode == "stage":
+                # Interactive step-by-step equation-stage proof
+                content_html = f"{intro_html}{derivation(proof_steps)}"
+            else:
+                # Numerical-methods T02 .proof-flow layout
+                rows = []
+                for step in proof_steps:
+                    eq_line = (
+                        f'<div class="proof-math">{escape(display(step["equation"]))}</div>'
+                        if step.get("equation")
+                        else ""
+                    )
+                    rows.append(
+                        '<div class="proof-step">'
+                        f'<span>{escape(step["label"])}</span>'
+                        f'<div>{eq_line}<p>{escape(step["text"])}</p></div>'
+                        "</div>"
+                    )
+                content_html = f'{intro_html}<div class="proof-flow">{"".join(rows)}</div>'
+            if eq:
+                content_html += f'<div class="result-strip"><strong>证毕结论</strong><span>{escape(display(eq))}</span></div>'
+            elif qed_text:
+                content_html += f'<div class="result-strip"><strong>证毕 · Q.E.D.</strong><span>{escape(qed_text)}</span></div>'
+            content_html += notes_html
+        elif role == "activity":
             if not exercise:
                 raise ValueError(f"Missing classroom model in {lesson['id']}")
             left_parts = [paragraphs(body_list)]

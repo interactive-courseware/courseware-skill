@@ -472,6 +472,111 @@ def band(slide, x, y, w, h, paragraphs, size, accent, kind="callout"):
         )
 
 
+def theorem_or_definition_page(slide, number, page, accent):
+    """Two-column Theorem / Definition + Conditions/Corollary layout matching numerical-methods T02."""
+    is_thm = bool(page.get("theorem"))
+    data = page["theorem"] if is_thm else page["definition"]
+    bar_color = accent if is_thm else BLUE
+    badge = "定理" if is_thm else "定义"
+    body = [data["statement"], *page.get("body", [])]
+    eq = data.get("equation") or page.get("equation")
+    conds = data.get("conditions") or []
+    cor = data.get("corollary")
+    remark = data.get("remark")
+
+    x, width = 0.56, 12.48
+    title_h = min(1.02, max(0.56, natural_height([page["title"]], width, 32, True)))
+    header_h = 0.40 + title_h + 0.18
+    footer_h = min(1.20, max(0.68, natural_height([remark], width - 1.4, 17) + 0.24)) if remark else 0
+    gap = 0.20 if footer_h else 0
+    remaining = 7.04 - header_h - gap - footer_h
+
+    content_h = min(remaining, 4.90)
+    top = 0.78 + (remaining - content_h) / 2
+    section_heading(slide, number, page["section"], page["title"], top, title_h, accent)
+    y = top + header_h
+
+    if conds:
+        col_gap = 0.30
+        col_w = (width - col_gap) / 2
+        # Left Theorem/Definition box
+        box(slide, x, y, col_w, content_h, WHITE, border=LINE, border_pt=0.75)
+        box(slide, x, y, 0.08, content_h, bar_color)
+        text_block(slide, x + 0.30, y + 0.22, 1.2, 0.28, [badge], 12, bar_color, True)
+        text_block(slide, x + 0.30, y + 0.52, col_w - 0.54, 0.48, [data["name"]], 21, bar_color, True)
+        eq_h = min(1.25, max(0.72, natural_height([display(eq)], col_w - 0.80, 19) + 0.22)) if eq else 0
+        stmt_h = max(0.80, content_h - 1.28 - (eq_h + 0.20 if eq else 0))
+        text_block(slide, x + 0.30, y + 1.06, col_w - 0.54, stmt_h, body, 18, INK)
+        if eq:
+            ey = y + content_h - eq_h - 0.22
+            box(slide, x + 0.30, ey, col_w - 0.54, eq_h, PAPER)
+            box(slide, x + 0.30, ey, 0.06, eq_h, bar_color)
+            text_block(slide, x + 0.48, ey + 0.10, col_w - 0.82, eq_h - 0.18, [display(eq)], 19, INK)
+
+        # Right Conditions & Corollary panel
+        rx = x + col_w + col_gap
+        box(slide, rx, y, col_w, content_h, WHITE, border=LINE, border_pt=0.75, rounded=True)
+        cond_title = data.get("conditions_title") or ("成立条件与推论" if is_thm else "关键要点与判据")
+        text_block(slide, rx + 0.28, y + 0.26, col_w - 0.56, 0.44, [cond_title], 20, INK, True)
+        cor_h = min(1.15, max(0.68, natural_height([display(cor)], col_w - 0.80, 18) + 0.20)) if cor else 0
+        list_h = max(1.0, content_h - 1.02 - (cor_h + 0.24 if cor else 0))
+        row_h = list_h / len(conds)
+        cy = y + 0.82
+        for idx, cond in enumerate(conds, 1):
+            circle(slide, rx + 0.28, cy + 0.04, 0.28, bar_color)
+            text_block(slide, rx + 0.28, cy + 0.05, 0.28, 0.26, ["✓" if is_thm else str(idx)], 12, WHITE, True)
+            text_block(slide, rx + 0.68, cy, col_w - 0.96, max(0.36, row_h - 0.06), [cond], 17, INK)
+            cy += row_h
+        if cor:
+            cy_cor = y + content_h - cor_h - 0.22
+            box(slide, rx + 0.28, cy_cor, col_w - 0.56, cor_h, PAPER)
+            box(slide, rx + 0.28, cy_cor, 0.06, cor_h, bar_color)
+            text_block(slide, rx + 0.46, cy_cor + 0.10, col_w - 0.82, cor_h - 0.18, [display(cor)], 18, INK)
+    else:
+        box(slide, x, y, width, content_h, WHITE, border=LINE, border_pt=0.75)
+        box(slide, x, y, 0.08, content_h, bar_color)
+        text_block(slide, x + 0.34, y + 0.24, 1.2, 0.28, [badge], 12, bar_color, True)
+        text_block(slide, x + 0.34, y + 0.54, width - 0.68, 0.48, [data["name"]], 22, bar_color, True)
+        eq_h = min(1.30, max(0.75, natural_height([display(eq)], width - 0.90, 21) + 0.24)) if eq else 0
+        text_block(slide, x + 0.34, y + 1.10, width - 0.68, max(0.80, content_h - 1.32 - eq_h), body, 19, INK)
+        if eq:
+            ey = y + content_h - eq_h - 0.22
+            box(slide, x + 0.34, ey, width - 0.68, eq_h, PAPER)
+            box(slide, x + 0.34, ey, 0.07, eq_h, bar_color)
+            text_block(slide, x + 0.54, ey + 0.10, width - 0.98, eq_h - 0.18, [display(eq)], 21, INK)
+
+    if remark:
+        band(slide, x, y + content_h + gap, width, footer_h, [remark], 17, accent, kind="result")
+
+
+def proof_page(slide, number, page, accent):
+    """Structured Proof Flow slide matching numerical-methods T02 .proof-flow."""
+    proof = page["proof"]
+    steps = proof.get("steps", []) if isinstance(proof, dict) else proof
+    qed = proof.get("qed", "") if isinstance(proof, dict) else ""
+    body = list(page.get("body", []))
+    eq = page.get("equation")
+
+    x, width = 0.56, 12.48
+    title_h = min(1.02, max(0.56, natural_height([page["title"]], width, 32, True)))
+    header_h = 0.40 + title_h + 0.18
+    footer_text = display(eq) if eq else qed
+    footer_h = min(1.30, max(0.70, natural_height([footer_text], width - 1.4, 19) + 0.26)) if footer_text else 0
+    gap = 0.20 if footer_h else 0
+    remaining = 7.04 - header_h - gap - footer_h
+
+    intro_h = min(natural_height(body, width, 18) + 0.12, remaining * 0.24) if body else 0
+    content_h = remaining
+    top = 0.78
+    section_heading(slide, number, page["section"], page["title"], top, title_h, accent)
+    y = top + header_h
+    if body:
+        text_block(slide, x, y, width, intro_h, body, 18, "36454B")
+    draw_steps(slide, steps, x, y + intro_h, width, content_h - intro_h, accent)
+    if footer_text:
+        band(slide, x, y + content_h + gap, width, footer_h, [footer_text], 19, accent, kind="result")
+
+
 def make_deck(path, course, lesson, content, book, cover, ordinal):
     accent, _ = ACCENT_CYCLE[(ordinal - 1) % len(ACCENT_CYCLE)]
     prs = Presentation(ASSETS / "lecture-template.pptx")
@@ -492,6 +597,10 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
             cover_page(slide, page, cover, ordinal, course, accent)
         elif page["layout"] == "section":
             section_divider_page(slide, page, ordinal)
+        elif page["layout"] in {"theorem", "definition"}:
+            theorem_or_definition_page(slide, number, page, accent)
+        elif page["layout"] == "proof":
+            proof_page(slide, number, page, accent)
         else:
             teaching_page(slide, number, page, content["checkpoint"], accent)
         notes = [page.get("notes", ""), *page.get("links", [])]

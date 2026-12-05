@@ -404,7 +404,7 @@ footer { border-top: 1px solid var(--line); }
   line-height: 1.58;
 }
 
-/* 5. Theorem / Definition boxes & Panels */
+/* 5. Theorem / Definition boxes, Condition Lists & Proof Flow (numerical-methods T02) */
 .theorem-box, .definition-box {
   min-width: 0;
   padding: 26px 30px;
@@ -414,6 +414,18 @@ footer { border-top: 1px solid var(--line); }
   background: var(--surface);
 }
 .definition-box { border-left-color: var(--blue); }
+.box-kicker {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 800 12px/1.2 Inter, "PingFang SC", sans-serif;
+}
+.definition-box .box-kicker { background: var(--blue-soft); color: var(--blue); }
+.theorem-box h3 { color: var(--accent); font-size: 24px; margin-bottom: 12px; }
+.definition-box h3 { color: var(--blue); font-size: 24px; margin-bottom: 12px; }
 
 .two-column {
   display: grid;
@@ -421,7 +433,75 @@ footer { border-top: 1px solid var(--line); }
   gap: 28px;
   align-items: stretch;
 }
+.two-column--equal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .two-column > * { min-width: 0; }
+
+.condition-list, .step-list {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.condition-list li, .step-list li {
+  position: relative;
+  min-height: 30px;
+  padding-left: 40px;
+  color: #36454b;
+  font-size: 18px;
+  line-height: 1.58;
+}
+.condition-list li::before, .step-list li::before {
+  content: "✓";
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.step-list { counter-reset: def-step; }
+.step-list li { counter-increment: def-step; }
+.step-list li::before { content: counter(def-step); background: var(--blue); }
+
+.proof-flow {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 28px;
+}
+.proof-step {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 24px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.proof-step:last-child { border-bottom: 0; }
+.proof-step > span {
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 800;
+}
+.proof-step > div { min-width: 0; }
+.proof-math {
+  font-size: 21px;
+  color: var(--ink);
+  overflow-x: auto;
+  margin-bottom: 4px;
+}
+.proof-step p { margin: 0; font-size: 17px; color: var(--muted); line-height: 1.55; }
+.math--compact { padding: 12px 18px; font-size: 19px; margin: 12px 0 0; }
 
 .panel {
   min-width: 0;
@@ -455,7 +535,9 @@ footer { border-top: 1px solid var(--line); }
   color: var(--ink);
   font-size: 22px;
   line-height: 1.55;
+  white-space: nowrap;
 }
+.theorem-box .math, .definition-box .math, .panel .math { font-size: 20px; padding: 14px 18px; }
 .theorem-box > .math:first-child { margin-top: 0; background: var(--paper); }
 .katex { font-size: 1.04em; }
 .math .katex { font-size: 1.08em; }
@@ -785,7 +867,8 @@ th { background: #eaf0f1; font-weight: 700; color: #3d4d54; }
   .statement-board__body { padding: 36px 42px; }
   .board-lead { font-size: 22px; }
   .board-equation { font-size: 24px; }
-  .math { font-size: 25px; padding: 18px 24px; }
+  .math { font-size: 24px; padding: 18px 24px; }
+  .theorem-box .math, .definition-box .math, .panel .math { font-size: 20px; padding: 14px 18px; }
   .callout, .result-strip { font-size: 19px; padding: 18px 24px; }
   .equation-stage { padding: 26px 36px; }
   .equation-line { padding: 17px 0; }
@@ -799,7 +882,8 @@ th { background: #eaf0f1; font-weight: 700; color: #3d4d54; }
 @media (max-width: 960px) {
   .slide { padding: 24px 24px; }
   .slide__content { justify-content: flex-start; }
-  .hero-grid, .two-column, .statement-board { grid-template-columns: 1fr; }
+  .hero-grid, .two-column, .two-column--equal, .statement-board { grid-template-columns: 1fr; }
+  .proof-step { grid-template-columns: 1fr; gap: 6px; }
   .story-grid, .story-grid--2 { grid-template-columns: 1fr; }
   .story-item { padding: 18px 0; }
   .story-item + .story-item { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
