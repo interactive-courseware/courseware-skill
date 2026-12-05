@@ -9,6 +9,10 @@ description: 制作、修改或检查接入 courseware 平台的静态课程，�
 
 创建或调整课程目录、清单及发布范围时，读取 [课程仓库标准 v1](references/course-repository-standard.md)。按 [Schema](schemas/course.schema.json) 维护仓库根目录的 `course.json`；迁移现有课程可参考 [数值计算方法清单](examples/numerical-methods.course.json)，其中封面选择和制作人角色需要作者确认，不能把示例署名套用到其他课程。
 
+从标准示例创建新课时，先按 Demo 的复制清单替换清单、讲稿、首页和活动源，再生成、校验并导入本地门户。路径含义、作者文件和生成文件见 [Demo 复制指南](https://github.com/interactive-courseware/courseware-demo#复制为新课程)。
+
+制作纯网页演示课件时，优先从《采样与混叠》母版生成独立课程。直接编辑六种页面的 HTML、样式和互动脚本，再按课程仓库标准校验及导入。覆盖桌面 16:10、手机单栏、键盘、触控、图表文字读数及版本前缀访问。[网页演示课件母版](https://github.com/interactive-courseware/courseware-demo#网页演示课件母版)
+
 制作课堂讲授版时，先界定本讲承担的教材范围。导学讲清楚入口问题和后续路径，章节课展开核心概念、推导、算例、边界与迁移任务。用 `slides.json` 的 `coverage` 把教材主题对应到确切页标题，由实际教学内容决定页数。网页在桌面 16:10 画布内呈现原生正文、离线数学排版、分步推导、同页实验与自测。从同一讲稿生成 16:10 PowerPoint，公式保留为可编辑的 Office Math 对象。教材映射、TeX 写法、作者机依赖和几何验收见[分讲课件制作与验收](references/lesson-presentations.md)。
 
 对已投入使用的课程，先以只读方式核对现有教学组织和入口，只在用户指定的迁移范围内实施更改。
