@@ -120,7 +120,21 @@
       requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     }
   }
-  function go(index) { location.hash = String(fit(index, 0, pages.length - 1) + 1); }
+  function go(index) {
+    const hash = "#" + String(fit(index, 0, pages.length - 1) + 1);
+    if (location.hash === hash) return;
+    history.replaceState(null, "", hash);
+    show();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('.mast nav a[href^="#"]').forEach(link => {
+    link.addEventListener("click", event => {
+      const m = /^#(\d+)$/.exec(link.getAttribute("href") || "");
+      if (!m) return;
+      event.preventDefault();
+      go(Number(m[1]) - 1);
+    });
+  });
   const overview = document.querySelector("#slide-overview");
   if (overview) {
     document.querySelector("#overview").addEventListener("click", () => {
