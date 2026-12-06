@@ -17,6 +17,8 @@ def page_layout(page):
         return "definition"
     if page.get("proof"):
         return "proof"
+    if page.get("example"):
+        return "example"
     for field, layout in (
         ("panels", "comparison"),
         ("steps", "derivation"),

@@ -577,6 +577,52 @@ def proof_page(slide, number, page, accent):
         band(slide, x, y + content_h + gap, width, footer_h, [footer_text], 19, accent, kind="result")
 
 
+def example_page(slide, number, page, accent):
+    """Structured Worked Example slide: warm gold problem card + iterative steps + teal check strip."""
+    ex = page["example"]
+    ex_name = ex.get("name") or "典型例题"
+    ex_problem = ex.get("problem") or ""
+    steps = ex.get("steps") or []
+    answer = ex.get("answer") or ""
+    body = [p for p in [ex_problem, *page.get("body", [])] if p]
+    eq = page.get("equation")
+
+    x, width = 0.56, 12.48
+    title_h = min(0.92, max(0.54, natural_height([page["title"]], width, 30, True)))
+    header_h = 0.36 + title_h + 0.14
+    footer_text = answer if answer else (display(eq) if eq else "")
+    footer_h = min(1.05, max(0.62, natural_height([footer_text], width - 1.5, 16) + 0.22)) if footer_text else 0
+    gap = 0.16 if footer_h else 0
+    remaining = 7.04 - header_h - gap - footer_h
+
+    prob_text_h = natural_height(body, width - 0.60, 16) if body else 0
+    prob_h = min(max(0.88, prob_text_h + 0.48), remaining * 0.34)
+    steps_gap = 0.14
+    steps_h = max(1.80, remaining - prob_h - steps_gap)
+
+    top = 0.78
+    section_heading(slide, number, page["section"], page["title"], top, title_h, accent)
+    y = top + header_h
+
+    # Warm gold problem header card
+    box(slide, x, y, width, prob_h, GOLD_SOFT, border="E6D5A7", border_pt=0.75)
+    box(slide, x, y, 0.08, prob_h, GOLD)
+    text_block(slide, x + 0.26, y + 0.10, width - 0.52, 0.30, [f"典型例题 · {ex_name}"], 14, "8C5E08", True)
+    if body:
+        text_block(slide, x + 0.26, y + 0.40, width - 0.52, max(0.38, prob_h - 0.46), body, 16, "48350C")
+
+    if steps:
+        draw_steps(slide, steps, x, y + prob_h + steps_gap, width, steps_h, GOLD)
+
+    if footer_text:
+        fy = y + prob_h + steps_gap + steps_h + gap
+        box(slide, x, fy, width, footer_h, TEAL_SOFT)
+        box(slide, x, fy, 0.08, footer_h, TEAL)
+        label_w = 1.25
+        text_block(slide, x + 0.24, fy + 0.14, label_w, 0.34, ["结论与核验"], 14, "113833", True)
+        text_block(slide, x + 0.24 + label_w, fy + 0.11, width - 0.48 - label_w, footer_h - 0.20, [footer_text], 16, "1F4D47")
+
+
 def make_deck(path, course, lesson, content, book, cover, ordinal):
     accent, _ = ACCENT_CYCLE[(ordinal - 1) % len(ACCENT_CYCLE)]
     prs = Presentation(ASSETS / "lecture-template.pptx")
@@ -601,6 +647,8 @@ def make_deck(path, course, lesson, content, book, cover, ordinal):
             theorem_or_definition_page(slide, number, page, accent)
         elif page["layout"] == "proof":
             proof_page(slide, number, page, accent)
+        elif page["layout"] == "example":
+            example_page(slide, number, page, accent)
         else:
             teaching_page(slide, number, page, content["checkpoint"], accent)
         notes = [page.get("notes", ""), *page.get("links", [])]
@@ -792,20 +840,47 @@ def teaching_page(slide, number, page, checkpoint, accent):
 
 def draw_steps(slide, steps, x, y, width, height, accent):
     box(slide, x, y, width, height, WHITE, border=LINE, border_pt=0.75)
-    pad_x, pad_y = 0.32, 0.14
+    pad_x, pad_y = 0.28, 0.10
     inner_w = width - pad_x * 2
     inner_h = height - pad_y * 2
     label_w = 2.60
+    # Detect tall matrix/array formulas in steps and use a tighter base size + 2x2 grid if 4 matrix steps
+    has_tall_matrix = any(
+        any(tok in (s.get("equation") or "") for tok in (r"\begin{vmatrix}", r"\begin{bmatrix}", r"\begin{pmatrix}", r"\begin{array}"))
+        for s in steps
+    )
+    if has_tall_matrix and len(steps) >= 4:
+        # 2x2 structured grid so 4 matrix transformation iterations each get ~2.2 in vertical height without overflow
+        cols = 2
+        rows = math.ceil(len(steps) / cols)
+        cell_w = inner_w / cols
+        cell_h = inner_h / rows
+        for idx, step in enumerate(steps, 1):
+            r = (idx - 1) // cols
+            c = (idx - 1) % cols
+            cx = x + pad_x + c * cell_w
+            cy = y + pad_y + r * cell_h
+            if c > 0:
+                box(slide, cx - 0.08, cy + 0.06, 0.012, cell_h - 0.12, LINE)
+            if r > 0 and c == 0:
+                box(slide, x + pad_x, cy, inner_w, 0.012, LINE)
+            pad_l = 0.12 if c > 0 else 0.04
+            cw = cell_w - pad_l - 0.14
+            text_block(slide, cx + pad_l, cy + 0.08, cw, 0.30, [f"{idx:02d}  {step['label']}"], 13, accent, True)
+            lines = [step["text"], *([display(step["equation"])] if step.get("equation") else [])]
+            text_block(slide, cx + pad_l, cy + 0.38, cw, max(0.80, cell_h - 0.44), lines, 14)
+        return
+    base_pt = 15 if has_tall_matrix else 18
     values = [
         [s["text"], *([display(s["equation"])] if s.get("equation") else [])]
         for s in steps
     ]
     weights = [
         max(
-            natural_height([f"01  {s['label']}"], label_w, 15, True),
-            natural_height(lines, inner_w - label_w - 0.35, 18),
+            natural_height([f"01  {s['label']}"], label_w, 14, True),
+            natural_height(lines, inner_w - label_w - 0.35, base_pt),
         )
-        + 0.18
+        + 0.14
         for s, lines in zip(steps, values)
     ]
     cy = y + pad_y
@@ -816,22 +891,22 @@ def draw_steps(slide, steps, x, y, width, height, accent):
         text_block(
             slide,
             x + pad_x,
-            cy + 0.10,
+            cy + 0.08,
             label_w,
-            row_h - 0.12,
+            row_h - 0.10,
             [f"{idx:02d}   {step['label']}"],
-            15,
+            14,
             accent,
             True,
         )
         text_block(
             slide,
             x + pad_x + label_w + 0.24,
-            cy + 0.08,
+            cy + 0.06,
             inner_w - label_w - 0.28,
-            row_h - 0.10,
+            row_h - 0.08,
             lines,
-            18,
+            base_pt,
         )
         cy += row_h
 

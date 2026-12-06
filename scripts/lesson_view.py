@@ -70,7 +70,7 @@ def chart(data):
     <table><thead><tr><th scope="col" data-label="{x}">{x}</th><th scope="col" data-label="{y}">{y}</th></tr></thead><tbody>{rows}</tbody></table></details></figure>'''
 
 
-def derivation(steps):
+def derivation(steps, rewind_label="重新推导"):
     """Render numerical-methods equation-stage progressive derivation."""
     items = []
     for index, step in enumerate(steps, 1):
@@ -96,7 +96,7 @@ def derivation(steps):
         + '<div class="derivation-actions">'
         + '<button type="button" class="action-primary" data-step>显示下一步</button>'
         + '<button type="button" data-all>显示全部</button>'
-        + '<button type="button" data-rewind>重新推导</button>'
+        + f'<button type="button" data-rewind>{escape(rewind_label)}</button>'
         + f'<span class="step-progress" data-progress-text>1 / {len(steps)}</span>'
         + "</div></div>"
     )
@@ -155,6 +155,8 @@ def viewer(
             prefix_tag = "【定义】"
         elif layout == "proof":
             prefix_tag = "【证明】"
+        elif layout == "example":
+            prefix_tag = "【例题】"
         elif layout == "derivation":
             prefix_tag = "【推导】"
         elif layout == "section":
@@ -165,14 +167,20 @@ def viewer(
             '<span class="thumb-tag thumb-tag--thm">定理</span>' if layout == "theorem"
             else '<span class="thumb-tag thumb-tag--def">定义</span>' if layout == "definition"
             else '<span class="thumb-tag thumb-tag--prf">证明</span>' if layout == "proof"
+            else '<span class="thumb-tag thumb-tag--ex">例题</span>' if layout == "example"
             else '<span class="thumb-tag thumb-tag--drv">推导</span>' if layout == "derivation"
             else ""
+        )
+        thumb_summary = (
+            next(iter(page["body"]), "")
+            or (page.get("theorem") or page.get("definition") or page.get("example") or {}).get("name", "")
+            or (page.get("example") or {}).get("problem", "")
         )
         thumbnails.append(
             f'<button type="button" class="thumbnail{" is-section" if layout == "section" else ""}" data-jump="{i}" aria-label="第 {i} 页　{prefix_tag}{escape(plain_title)}">'
             f'<span class="thumb-folio">{i:02d}　{escape(plain_label(section))}{thumb_badge}</span>'
             f"<strong>{title}</strong>"
-            f'<span class="thumb-text">{escape(plain_label(next(iter(page["body"]), "") or (page.get("theorem") or page.get("definition") or {}).get("name", "")))}</span></button>'
+            f'<span class="thumb-text">{escape(plain_label(thumb_summary))}</span></button>'
         )
 
         # 1. Dark Section Divider slide (numerical-methods .section-slide)
@@ -343,6 +351,46 @@ def viewer(
             elif qed_text:
                 content_html += f'<div class="result-strip"><strong>证毕 · Q.E.D.</strong><span>{escape(qed_text)}</span></div>'
             content_html += notes_html
+        elif page.get("example"):
+            ex = page["example"]
+            ex_name = ex.get("name") or "典型例题"
+            ex_problem = ex.get("problem") or ""
+            ex_steps = ex.get("steps") or []
+            ex_answer = ex.get("answer") or ""
+            ex_mode = ex.get("mode", "stage")
+            prob_paras = [p for p in [ex_problem, *body_list] if p]
+            prob_html = (
+                '<article class="example-problem">'
+                '<div class="example-problem__head">'
+                '<span class="box-kicker">典型例题</span>'
+                f'<h3>{escape(ex_name)}</h3>'
+                '</div>'
+                f'<div class="example-problem__body prose">{paragraphs(prob_paras)}</div>'
+                '</article>'
+            )
+            if ex_mode == "flow":
+                rows = []
+                for step in ex_steps:
+                    eq_line = (
+                        f'<div class="proof-math">{escape(display(step["equation"]))}</div>'
+                        if step.get("equation")
+                        else ""
+                    )
+                    rows.append(
+                        '<div class="proof-step">'
+                        f'<span>{escape(step["label"])}</span>'
+                        f'<div>{eq_line}<p>{escape(step["text"])}</p></div>'
+                        "</div>"
+                    )
+                steps_html = f'<div class="proof-flow example-flow">{"".join(rows)}</div>'
+            else:
+                steps_html = f'<div class="example-stage" data-step-count="{len(ex_steps)}">{derivation(ex_steps, rewind_label="重新演算")}</div>'
+            ans_html = ""
+            if ex_answer:
+                ans_html = f'<div class="result-strip"><strong>结论与核验</strong><span>{escape(ex_answer)}</span></div>'
+            elif eq:
+                ans_html = f'<div class="result-strip"><strong>结论与核验</strong><span class="math-inline-wrap">{escape(display(eq))}</span></div>'
+            content_html = f"{prob_html}{steps_html}{ans_html}{notes_html}"
         elif role == "activity":
             if not exercise:
                 raise ValueError(f"Missing classroom model in {lesson['id']}")
@@ -461,6 +509,7 @@ def viewer(
             " · 核心定理" if layout == "theorem"
             else " · 严格定义" if layout == "definition"
             else " · 定理证明" if layout == "proof"
+            else " · 典型例题" if layout == "example"
             else " · 逐步推导" if layout == "derivation"
             else ""
         )
@@ -481,6 +530,9 @@ def viewer(
     first_prf = next((n for n, page in enumerate(pages, 1) if page.get("layout") in {"proof", "derivation"}), None)
     if first_prf is not None:
         shortcuts.append(f'<a href="#{first_prf}">证明与推导</a>')
+    first_ex = next((n for n, page in enumerate(pages, 1) if page.get("layout") == "example"), None)
+    if first_ex is not None:
+        shortcuts.append(f'<a href="#{first_ex}">典型例题</a>')
     for role_key, label in [("activity", "课堂实验"), ("question", "随堂自测")]:
         first = next((n for n, page in enumerate(pages, 1) if page.get("role") == role_key), None)
         if first is not None:
